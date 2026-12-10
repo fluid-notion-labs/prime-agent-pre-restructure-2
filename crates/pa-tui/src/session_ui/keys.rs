@@ -454,6 +454,36 @@ impl SessionUi {
             self.dirty = true;
             return Ok(());
         }
+        // The message-navigation keys walk the user messages. The editor's
+        // ctrl+up/ctrl+down paragraph motion keeps them while a draft is in
+        // progress — the transcript jump runs only on the empty editor (the
+        // plain Up/Down deference pattern).
+        let (message_prev, message_next) = {
+            let kb = view.editor.keybindings();
+            (
+                kb.matches(&id, "tui.viewport.prevMessage"),
+                kb.matches(&id, "tui.viewport.nextMessage"),
+            )
+        };
+        if (message_prev || message_next) && view.editor.get_text().trim().is_empty() {
+            view.editor.clear_selection();
+            let direction = if message_prev {
+                crate::view::message_nav::MessageNavDirection::Prev
+            } else {
+                crate::view::message_nav::MessageNavDirection::Next
+            };
+            view.navigate_messages(direction);
+            self.track_scroll(
+                if message_prev {
+                    "message_prev"
+                } else {
+                    "message_next"
+                },
+                view.is_following(),
+            );
+            self.dirty = true;
+            return Ok(());
+        }
         // The focused (expanded) dock owns these keys; every other key falls through after
         // releasing the focus. Configured bindings match first, so a rebound arrow keeps its
         // configured action; the literal Left/Right fallbacks apply only after none matched.
@@ -948,6 +978,8 @@ pub(crate) fn opening_echo_key_claimed(
         || kb.matches(id, "tui.viewport.pageDown")
         || kb.matches(id, "tui.viewport.top")
         || kb.matches(id, "tui.viewport.follow")
+        || kb.matches(id, "tui.viewport.prevMessage")
+        || kb.matches(id, "tui.viewport.nextMessage")
         || kb.matches(id, "app.clipboard.pasteImage")
         || kb.matches(id, "app.input.clear")
         || kb.matches(id, "app.interrupt")

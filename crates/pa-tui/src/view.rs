@@ -19,6 +19,7 @@ mod geometry;
 mod handoff;
 mod layout;
 pub(crate) mod lazy;
+pub(crate) mod message_nav;
 mod panels;
 mod restyle;
 mod rows;
@@ -165,6 +166,11 @@ pub struct AgentView {
     /// consumed by `mark_entry_stale` for the sparse tail bookkeeping.
     sparse_mutation: Option<(usize, Option<usize>, Option<bool>)>,
     sparse_entries: std::collections::BTreeSet<usize>,
+    /// The transcript user-message index the last message-navigation step
+    /// landed on (or the last attempt's target when the step ran past the
+    /// end): `prepend_entries` and `splice_chat` shift it like every
+    /// per-entry index.
+    pub(crate) message_nav: Option<usize>,
     /// The cross-view layout handoff (see `view::handoff`): consumed by
     /// the first layout preparation, dropped by every chat mutation.
     pending_handoff: Option<handoff::LayoutHandoff>,
@@ -400,6 +406,7 @@ impl AgentView {
             retry: None,
             overlay: None,
             side_pane: None,
+            message_nav: None,
             show_images: true,
             show_hardware_cursor: false,
             splash_suppressed: false,
@@ -656,6 +663,7 @@ impl AgentView {
             .iter()
             .filter_map(|i| shift(*i))
             .collect();
+        self.message_nav = self.message_nav.and_then(shift);
         self.entry_layout.splice(
             range.clone(),
             std::iter::repeat_n([None, None, None], inserted),
@@ -685,6 +693,7 @@ impl AgentView {
         self.sparse_entries.clear();
         self.toggled_cards.clear();
         self.toggled_diffs.clear();
+        self.message_nav = None;
         self.sparse_window = None;
         self.chat.clear();
         self.entry_layout.clear();
@@ -823,6 +832,16 @@ impl AgentView {
     pub fn render_transcript(&mut self, width: usize) -> Vec<Line> {
         let layout = self.layout_pass(width);
         self.transcript_window(&layout, 0, usize::MAX)
+    }
+
+    /// Navigate to previous user message (Ctrl+Up).
+    pub fn navigate_to_prev_user_message(&mut self) {
+        self.navigate_messages(crate::view::message_nav::MessageNavDirection::Prev);
+    }
+
+    /// Navigate to next user message (Ctrl+Down).
+    pub fn navigate_to_next_user_message(&mut self) {
+        self.navigate_messages(crate::view::message_nav::MessageNavDirection::Next);
     }
 }
 

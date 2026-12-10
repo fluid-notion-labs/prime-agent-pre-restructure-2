@@ -193,6 +193,11 @@ impl TranscriptLayout {
         self.offsets[index.min(self.offsets.len() - 1)]
     }
 
+    /// The entry start offsets (for message navigation).
+    pub(crate) fn offsets(&self) -> &[usize] {
+        &self.offsets
+    }
+
     pub(super) fn cursor_at(&self, row: usize) -> (usize, usize) {
         if row < self.splash.len() {
             return (0, row);
