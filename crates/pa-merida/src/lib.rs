@@ -1,0 +1,20 @@
+//! pa-merida: the pa-merida desktop client's daemon-facing core.
+//!
+//! The window layer (`main.rs`) composes the regions from these modules;
+//! everything testable lives here.
+
+pub mod app_state;
+pub mod composer;
+pub mod daemon_client;
+pub mod devforge;
+pub mod devforge_panel;
+pub mod editing;
+pub mod project_tree;
+pub mod settings_menu;
+pub mod sidebar;
+pub mod status_bar;
+pub mod transcript;
+pub mod transcript_view;
+pub mod wiring;
+
+pub use daemon_client::{DaemonClient, DaemonEvent};

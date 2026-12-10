@@ -1,0 +1,551 @@
+//! Live wiring: turns the gpui skeleton into a real daemon client. The
+//! connect loop drives `AppState::set_status`, the event pump demuxes wire
+//! frames into transcript rows, and [`DaemonSink`] routes composer sends
+//! through [`DaemonClient::send_prompt`].
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::Value;
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+
+use crate::app_state::{ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
+use crate::daemon_client::{DaemonClient, DaemonEvent};
+use crate::devforge::{parse_directive, DevforgeCmd, DevforgeSeam};
+use crate::transcript::TranscriptModel;
+
+/// Connect attempts before giving up (1s then 2s between attempts).
+const CONNECT_ATTEMPTS: u32 = 3;
+const CONNECT_BACKOFF_MS: u64 = 1_000;
+
+/// The real sink: hands composer sends to the wiring task's outbox.
+pub struct DaemonSink {
+    outbox: UnboundedSender<String>,
+}
+
+impl MessageSink for DaemonSink {
+    fn send_message(&mut self, text: &str) {
+        let _ = self.outbox.send(text.to_owned());
+    }
+}
+
+/// Start the wiring on the tokio runtime. Returns the sink the composer
+/// sends through and the channel the UI pump drains into `AppState`. The
+/// devforge seam's notices are forwarded into the session as `[devforge]`
+/// prompts, and `devforge …` lines in assistant replies are parsed back
+/// into daemon commands.
+pub fn launch(
+    runtime: &tokio::runtime::Handle,
+    socket_path: std::path::PathBuf,
+    devforge: DevforgeSeam,
+) -> (DaemonSink, UnboundedReceiver<UiUpdate>) {
+    let (outbox, outbox_rx) = mpsc::unbounded_channel();
+    let (ui, ui_rx) = mpsc::unbounded_channel();
+    runtime.spawn(run(socket_path, ui, outbox_rx, devforge));
+    (DaemonSink { outbox }, ui_rx)
+}
+
+/// The whole wiring lifetime: connect (with retries), discover and attach a
+/// session, then pump events and composer sends until the connection dies.
+async fn run(
+    socket_path: std::path::PathBuf,
+    ui: UnboundedSender<UiUpdate>,
+    outbox: UnboundedReceiver<String>,
+    devforge: DevforgeSeam,
+) {
+    let _ = ui.send(UiUpdate::Status(ConnectionStatus::Connecting));
+    let Some((client, events)) = connect_with_retries(&socket_path, &ui, CONNECT_ATTEMPTS).await
+    else {
+        let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+        return;
+    };
+
+    let Some((client, events, session)) = discover_session(client, events).await else {
+        return;
+    };
+    let _ = ui.send(UiUpdate::Status(ConnectionStatus::Connected {
+        session: session.clone(),
+    }));
+    pump(client, events, session, ui, outbox, devforge).await;
+}
+
+/// Connect with 1s-doubling backoff: `None` when every attempt fails.
+async fn connect_with_retries(
+    socket_path: &Path,
+    _ui: &UnboundedSender<UiUpdate>,
+    attempts: u32,
+) -> Option<(DaemonClient, UnboundedReceiver<DaemonEvent>)> {
+    for attempt in 0..attempts {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(CONNECT_BACKOFF_MS << (attempt - 1))).await;
+        }
+        match DaemonClient::connect(socket_path).await {
+            Ok(pair) => return Some(pair),
+            Err(error) => eprintln!("pa-merida: daemon connect: {error:#}"),
+        }
+    }
+    None
+}
+
+/// List the daemon's live sessions, attach to the first one, and return the
+/// client, its event stream, and the session id.
+async fn discover_session(
+    client: DaemonClient,
+    events: UnboundedReceiver<DaemonEvent>,
+) -> Option<(DaemonClient, UnboundedReceiver<DaemonEvent>, String)> {
+    let data = match client.list().await {
+        Ok(data) => data,
+        Err(error) => {
+            eprintln!("pa-merida: session discovery: {error:#}");
+            return None;
+        }
+    };
+    let Some(session) = session_id_from_list(&data) else {
+        eprintln!("pa-merida: no live daemon sessions to attach to");
+        return None;
+    };
+    if let Err(error) = client.attach(&session).await {
+        eprintln!("pa-merida: attach {session}: {error:#}");
+        return None;
+    }
+    Some((client, events, session))
+}
+
+/// The first live session id from a `list` response's data.
+fn session_id_from_list(data: &Value) -> Option<String> {
+    data.get("sessions")?
+        .as_array()?
+        .iter()
+        .find_map(|session| {
+            session
+                .get("activeSessionId")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+        })
+}
+
+/// Pump daemon events into transcript updates and composer sends into
+/// `send_prompt` requests, until the connection dies or the UI goes away.
+async fn pump(
+    client: DaemonClient,
+    mut events: UnboundedReceiver<DaemonEvent>,
+    session: String,
+    ui: UnboundedSender<UiUpdate>,
+    mut outbox: UnboundedReceiver<String>,
+    mut devforge: DevforgeSeam,
+) {
+    let mut model = TranscriptModel::default();
+    // Directives already steered from a given assistant message id: a
+    // message replays as both `message` and `message_delta` frames.
+    let mut steered: std::collections::HashSet<(String, DevforgeCmd)> =
+        std::collections::HashSet::new();
+    loop {
+        tokio::select! {
+            event = events.recv() => match event {
+                None => {
+                    let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                    return;
+                }
+                Some(event) => {
+                    if let DaemonEvent::SessionEvent { event, .. } = &event {
+                        if let Some((id, text)) = assistant_text(event) {
+                            if let Some(cmd) = parse_directive(&text) {
+                                if steered.insert((id, cmd.clone())) {
+                                    devforge.handle.send(cmd);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(update) = wire_update(&mut model, &event) {
+                        let _ = ui.send(update);
+                    }
+                }
+            },
+            notice = devforge.notices.recv() => {
+                if let Some(notice) = notice {
+                    let sender = client.clone();
+                    let session = session.clone();
+                    let ui = ui.clone();
+                    tokio::spawn(async move {
+                        if let Err(error) =
+                            sender.send_prompt(&session, &format!("[devforge] {notice}")).await
+                        {
+                            eprintln!("pa-merida: devforge notice send failed: {error:#}");
+                            let _ =
+                                ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                        }
+                    });
+                }
+            },
+            text = outbox.recv() => match text {
+                None => return,
+                Some(text) => {
+                    let sender = client.clone();
+                    let session = session.clone();
+                    let ui = ui.clone();
+                    tokio::spawn(async move {
+                        if let Err(error) = sender.send_prompt(&session, &text).await {
+                            eprintln!("pa-merida: send failed: {error:#}");
+                            let _ =
+                                ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                        }
+                    });
+                }
+            },
+        }
+    }
+}
+
+/// Assistant text and message id out of a session event payload, when the
+/// event carries a complete assistant message.
+fn assistant_text(event: &Value) -> Option<(String, String)> {
+    let message = event.get("message")?;
+    if message.get("role")?.as_str()? != "assistant" {
+        return None;
+    }
+    let id = message
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let mut text = String::new();
+    if let Some(blocks) = message.get("content").and_then(Value::as_array) {
+        for block in blocks {
+            if block.get("type").and_then(Value::as_str) == Some("text") {
+                if let Some(chunk) = block.get("text").and_then(Value::as_str) {
+                    text.push_str(chunk);
+                }
+            }
+        }
+    }
+    (!text.is_empty()).then_some((id, text))
+}
+
+/// Demux one wire event into a transcript update; `None` when nothing the
+/// transcript renders happened.
+fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Option<UiUpdate> {
+    match event {
+        DaemonEvent::SnapshotChunk { messages, .. } => model
+            .fill_snapshot(messages)
+            .then(|| UiUpdate::Rows(rows(model))),
+        DaemonEvent::SessionEvent { event, .. } => model
+            .apply_event(event)
+            .then(|| UiUpdate::Rows(rows(model))),
+        DaemonEvent::DaemonClosing { .. } => Some(UiUpdate::Status(ConnectionStatus::Disconnected)),
+        DaemonEvent::Other(_) => None,
+    }
+}
+
+/// The model's rows, flattened for the simple UI rows.
+fn rows(model: &TranscriptModel) -> Vec<TranscriptRow> {
+    model
+        .rows()
+        .iter()
+        .map(|row| match row {
+            crate::transcript::TranscriptRow::User { text } => {
+                TranscriptRow::User { text: text.clone() }
+            }
+            crate::transcript::TranscriptRow::Assistant { text, .. } => {
+                TranscriptRow::Assistant { text: text.clone() }
+            }
+            crate::transcript::TranscriptRow::ToolCall {
+                name, arguments, ..
+            } => TranscriptRow::Tool {
+                name: name.clone(),
+                text: arguments.clone(),
+            },
+            crate::transcript::TranscriptRow::ToolResult {
+                tool_name,
+                text,
+                is_error,
+                ..
+            } => TranscriptRow::Tool {
+                name: tool_name.clone(),
+                text: if *is_error {
+                    format!("error: {text}")
+                } else {
+                    text.clone()
+                },
+            },
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pa_types::daemon::{DAEMON_PROTOCOL_NAME, DAEMON_PROTOCOL_VERSION};
+    use serde_json::json;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    /// A scripted fake daemon: hello, a canned success reply to every
+    /// command (`list` answers with `list_data`), then `trailing_frames`,
+    /// then it keeps answering and forwards every later envelope (prompts
+    /// and steering) to the returned channel.
+    async fn serve_scripted(
+        dir: &std::path::Path,
+        list_data: Value,
+        trailing_frames: Vec<Value>,
+        keep_alive_after_attach: bool,
+    ) -> (std::path::PathBuf, UnboundedReceiver<Value>) {
+        use tokio::net::UnixListener;
+        let (prompts_tx, prompts_rx) = mpsc::unbounded_channel();
+        let socket_path = dir.join("daemon.sock");
+        let listener = UnixListener::bind(&socket_path).expect("bind fake daemon");
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept");
+            let (reader, mut writer) = stream.into_split();
+            let hello = json!({
+                "type": "daemon_hello",
+                "protocol": { "name": DAEMON_PROTOCOL_NAME, "version": DAEMON_PROTOCOL_VERSION }
+            });
+            writer
+                .write_all(format!("{hello}\n").as_bytes())
+                .await
+                .expect("write hello");
+            let mut reader = BufReader::new(reader);
+            let mut line = String::new();
+            let mut attached = false;
+            loop {
+                line.clear();
+                if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                    break;
+                }
+                let Ok(envelope) = serde_json::from_str::<Value>(line.trim()) else {
+                    continue;
+                };
+                let command = envelope
+                    .pointer("/command/type")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                if attached {
+                    let _ = prompts_tx.send(envelope.clone());
+                }
+                let data = if command == "list" {
+                    list_data.clone()
+                } else {
+                    json!({})
+                };
+                let reply = json!({
+                    "id": envelope.get("id").cloned().unwrap_or(Value::Null),
+                    "command": command,
+                    "success": true,
+                    "data": data
+                });
+                writer
+                    .write_all(format!("{reply}\n").as_bytes())
+                    .await
+                    .expect("write reply");
+                if command == "attach" && !attached {
+                    attached = true;
+                    for frame in &trailing_frames {
+                        writer
+                            .write_all(format!("{frame}\n").as_bytes())
+                            .await
+                            .expect("write frame");
+                    }
+                    if !keep_alive_after_attach {
+                        break;
+                    }
+                }
+            }
+        });
+        (socket_path, prompts_rx)
+    }
+
+    #[test]
+    fn session_id_from_list_picks_the_first_live_session() {
+        assert_eq!(
+            session_id_from_list(&json!({
+                "sessions": [
+                    { "id": "s1", "activeSessionId": "abc" },
+                    { "id": "s2", "activeSessionId": "def" }
+                ]
+            })),
+            Some("abc".to_owned())
+        );
+        assert_eq!(
+            session_id_from_list(&json!({ "sessions": [{ "id": "s1" }] })),
+            None
+        );
+        assert_eq!(session_id_from_list(&json!({})), None);
+    }
+
+    #[tokio::test]
+    async fn run_connects_attaches_and_streams_transcript_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshot = json!({
+            "type": "session_snapshot_chunk",
+            "activeSessionId": "abc",
+            "snapshotId": "s1",
+            "messages": [{ "role": "user", "content": "hi" }]
+        });
+        let event = json!({
+            "type": "session_event",
+            "activeSessionId": "abc",
+            "event": { "type": "message", "message": { "role": "assistant",
+                "content": [{ "type": "text", "text": "hello" }] } }
+        });
+        let (socket_path, _prompts) = serve_scripted(
+            dir.path(),
+            json!({ "sessions": [{ "id": "s1", "activeSessionId": "abc" }] }),
+            vec![snapshot, event],
+            false,
+        )
+        .await;
+        let (outbox, outbox_rx) = mpsc::unbounded_channel();
+        let (ui, mut ui_rx) = mpsc::unbounded_channel();
+        let (seam, _notices, _cmds) = crate::devforge::dead_seam();
+
+        tokio::spawn(run(socket_path, ui, outbox_rx, seam));
+
+        let mut statuses = Vec::new();
+        let mut rows = Vec::new();
+        loop {
+            let update = tokio::time::timeout(Duration::from_secs(2), ui_rx.recv()).await;
+            match update {
+                Ok(Some(UiUpdate::Status(status))) => {
+                    let done = status == ConnectionStatus::Disconnected;
+                    statuses.push(status);
+                    if done {
+                        break;
+                    }
+                }
+                Ok(Some(UiUpdate::Rows(new_rows))) => rows = new_rows,
+                _ => break,
+            }
+        }
+
+        assert_eq!(
+            statuses,
+            vec![
+                ConnectionStatus::Connecting,
+                ConnectionStatus::Connected {
+                    session: "abc".to_owned()
+                },
+                ConnectionStatus::Disconnected,
+            ],
+            "rows: {rows:?}"
+        );
+        assert_eq!(
+            rows,
+            vec![
+                TranscriptRow::User {
+                    text: "hi".to_owned()
+                },
+                TranscriptRow::Assistant {
+                    text: "hello".to_owned()
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn run_reports_disconnected_when_every_connect_attempt_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket_path = dir.path().join("nothing-here.sock");
+        let (outbox, outbox_rx) = mpsc::unbounded_channel();
+        let (ui, mut ui_rx) = mpsc::unbounded_channel();
+        let (seam, _notices, _cmds) = crate::devforge::dead_seam();
+        tokio::spawn(run(socket_path, ui, outbox_rx, seam));
+
+        let mut statuses = Vec::new();
+        while let Ok(update) = tokio::time::timeout(Duration::from_secs(5), ui_rx.recv()).await {
+            match update {
+                Some(UiUpdate::Status(status)) => statuses.push(status),
+                _ => break,
+            }
+        }
+        assert_eq!(
+            statuses,
+            vec![ConnectionStatus::Connecting, ConnectionStatus::Disconnected]
+        );
+        drop(outbox);
+    }
+
+    #[tokio::test]
+    async fn connect_retries_until_the_daemon_appears() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket_path = dir.path().join("daemon.sock");
+        let serve_dir = dir.path().to_owned();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            serve_scripted(&serve_dir, json!({}), vec![], false).await;
+        });
+
+        let (ui, mut ui_rx) = mpsc::unbounded_channel();
+        let pair = connect_with_retries(&socket_path, &ui, 3).await;
+        assert!(
+            pair.is_some(),
+            "a later attempt should reach the late-starting daemon"
+        );
+        // The retry loop sends no status updates.
+        assert!(ui_rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn sink_sends_route_into_the_outbox() {
+        let (outbox, mut outbox_rx) = mpsc::unbounded_channel();
+        let mut sink = DaemonSink { outbox };
+        sink.send_message("hi daemon");
+        assert_eq!(outbox_rx.recv().await.as_deref(), Some("hi daemon"));
+    }
+
+    #[tokio::test]
+    async fn devforge_notices_reach_the_session_as_prompts() {
+        let dir = tempfile::tempdir().unwrap();
+        let (socket_path, mut prompts) = serve_scripted(
+            dir.path(),
+            json!({ "sessions": [{ "id": "s1", "activeSessionId": "abc" }] }),
+            vec![],
+            true,
+        )
+        .await;
+        let (outbox, outbox_rx) = mpsc::unbounded_channel();
+        let (ui, _ui_rx) = mpsc::unbounded_channel();
+        let (seam, notices, _cmds) = crate::devforge::dead_seam();
+        tokio::spawn(run(socket_path, ui, outbox_rx, seam));
+
+        notices.send("build: idle -> compiling".to_owned()).unwrap();
+        let envelope =
+            tokio::time::timeout(Duration::from_secs(2), prompts.recv()).await.unwrap().unwrap();
+        assert_eq!(
+            envelope.pointer("/command/type").and_then(Value::as_str),
+            Some("prompt_and_wait")
+        );
+        assert_eq!(
+            envelope.pointer("/command/message").and_then(Value::as_str),
+            Some("[devforge] build: idle -> compiling")
+        );
+    }
+
+    #[tokio::test]
+    async fn assistant_replies_with_devforge_lines_steer_the_daemon() {
+        let dir = tempfile::tempdir().unwrap();
+        let event = json!({
+            "type": "session_event",
+            "activeSessionId": "abc",
+            "event": { "type": "message", "message": { "id": "m1", "role": "assistant",
+                "content": [{ "type": "text", "text": "starting the build\ndevforge start build" }] } }
+        });
+        let (socket_path, _prompts) = serve_scripted(
+            dir.path(),
+            json!({ "sessions": [{ "id": "s1", "activeSessionId": "abc" }] }),
+            vec![event],
+            true,
+        )
+        .await;
+        let (_outbox, outbox_rx) = mpsc::unbounded_channel();
+        let (ui, _ui_rx) = mpsc::unbounded_channel();
+        let (seam, _notices, mut cmds) = crate::devforge::dead_seam();
+        tokio::spawn(run(socket_path, ui, outbox_rx, seam));
+
+        let cmd = tokio::time::timeout(Duration::from_secs(2), cmds.recv())
+            .await
+            .unwrap()
+            .expect("directive steers the daemon");
+        assert_eq!(cmd, crate::devforge::DevforgeCmd::StartService("build".into()));
+    }
+}

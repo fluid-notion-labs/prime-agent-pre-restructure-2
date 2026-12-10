@@ -1,0 +1,304 @@
+//! Bottom message box: bash/zsh/VSCode-style draft editing (motions,
+//! kills, selection via the system clipboard) and the send seam.
+
+use gpui::prelude::*;
+use gpui::{
+    div, px, rgb, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Font, KeyDownEvent,
+    Render, StyledText, TextRun, Window,
+};
+
+use crate::app_state::{AppState, MessageSink, TranscriptRow};
+use crate::editing::{line_spans, Draft, Span, SpanKind};
+
+/// Palette: dark surfaces, dim placeholder, selection and caret accents.
+const BG: u32 = 0x16_16_1b;
+const FIELD_BG: u32 = 0x1e_1e_24;
+const TEXT: u32 = 0xd8_d8_df;
+const PLACEHOLDER: u32 = 0x6a_6a_75;
+const CARET_BG: u32 = 0xd8_d8_df;
+const CARET_FG: u32 = 0x10_10_14;
+const SEL_BG: u32 = 0x2a_4a_6a;
+
+/// Bottom message box: edits its own draft model and sends on Enter.
+pub struct Composer {
+    state: Entity<AppState>,
+    /// Outgoing-message seam; the wiring provides [`crate::wiring::DaemonSink`].
+    sink: Box<dyn MessageSink>,
+    draft: Draft,
+    focus_handle: FocusHandle,
+}
+
+impl Composer {
+    /// New composer over the shared state, sending through `sink`.
+    pub fn new(
+        state: Entity<AppState>,
+        sink: Box<dyn MessageSink>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            state,
+            sink,
+            draft: Draft::default(),
+            focus_handle: cx.focus_handle(),
+        }
+    }
+
+    /// Enter: send the draft through the seam, echo it into the transcript,
+    /// and clear the field.
+    fn send(&mut self, cx: &mut Context<Self>) {
+        let text = self.draft.text().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        self.sink.send_message(&text);
+        self.state.update(cx, |state, _| {
+            state.push_row(TranscriptRow::User { text });
+        });
+        self.draft.clear();
+        cx.notify();
+    }
+
+    /// A kill: write the killed text to the clipboard (the kill ring IS the
+    /// system clipboard — every kill replaces its contents).
+    fn write_kill(&mut self, killed: Option<String>, cx: &mut Context<Self>) {
+        if let Some(killed) = killed {
+            cx.write_to_clipboard(ClipboardItem::new_string(killed));
+        }
+    }
+
+    /// Yank: paste the clipboard at the cursor.
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        self.draft.insert(&text);
+        cx.notify();
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let key = keystroke.key.as_str();
+        let modifiers = &keystroke.modifiers;
+        let shift = modifiers.shift;
+        let ctrl = modifiers.control;
+        let alt = modifiers.alt;
+
+        match key {
+            "enter" if !modifiers.modified() => {
+                self.send(cx);
+            }
+            "backspace" if alt => {
+                let killed = self.draft.kill_prev_word();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "backspace" => {
+                self.draft.backspace();
+                cx.notify();
+            }
+            "delete" if ctrl => {
+                let killed = self.draft.kill_next_word();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "delete" => {
+                self.draft.forward_delete();
+                cx.notify();
+            }
+            "left" if ctrl || alt => self.draft.move_prev_word(shift),
+            "left" => self.draft.move_left(shift),
+            "right" if ctrl || alt => self.draft.move_next_word(shift),
+            "right" => self.draft.move_right(shift),
+            "up" => self.draft.move_up(shift),
+            "down" => self.draft.move_down(shift),
+            "home" => self.draft.move_line_start(shift),
+            "end" => self.draft.move_line_end(shift),
+            "a" if ctrl => self.draft.move_line_start(shift),
+            "e" if ctrl => self.draft.move_line_end(shift),
+            "b" if alt => self.draft.move_prev_word(shift),
+            "f" if alt => self.draft.move_next_word(shift),
+            "k" if ctrl => {
+                let killed = self.draft.kill_to_line_end();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "u" if ctrl => {
+                let killed = self.draft.kill_to_line_start();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "w" if ctrl => {
+                let killed = self.draft.kill_prev_word();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "d" if alt => {
+                let killed = self.draft.kill_next_word();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "y" if ctrl => self.paste(cx),
+            "c" if ctrl => {
+                if let Some(selected) = self.draft.selected_text() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(selected));
+                } else {
+                    self.draft.kill_all();
+                }
+                cx.notify();
+            }
+            "x" if ctrl => {
+                let killed = self.draft.cut();
+                self.write_kill(killed, cx);
+                cx.notify();
+            }
+            "v" if ctrl => self.paste(cx),
+            _ if !modifiers.modified() => {
+                if let Some(typed) = keystroke.key_char.as_ref() {
+                    self.draft.insert(typed);
+                    cx.notify();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// One line of the draft as a flex row of styled slices: the text up
+    /// to the caret (with selection highlight), the caret itself, the rest.
+    /// `offset` is this line's start as a char offset into the whole draft.
+    fn line_element(
+        &self,
+        index: usize,
+        offset: usize,
+        line: &str,
+        font: &Font,
+    ) -> gpui::Stateful<gpui::Div> {
+        let (sel_start, sel_end) = self.draft.selection_range();
+        let (cursor_line, cursor_col) = self.draft.cursor_line_col();
+        let line_len = line.chars().count();
+        let sel = (
+            sel_start.saturating_sub(offset).min(line_len),
+            sel_end.saturating_sub(offset).min(line_len),
+        );
+        let caret = (index == cursor_line).then_some(cursor_col);
+        let spans = line_spans(line, sel.0, sel.1, caret);
+
+        // The caret is one styled slice (a highlighted character), or — at
+        // end of line, where there is no character — an empty span that the
+        // flex row renders as a thin bar.
+        let caret_at = spans
+            .iter()
+            .position(|span| span.kind == SpanKind::Caret)
+            .unwrap_or(spans.len());
+        let caret_is_empty = spans
+            .get(caret_at)
+            .is_some_and(|span| span.kind == SpanKind::Caret && span.text.is_empty());
+        let (before, after) = match spans.get(caret_at) {
+            Some(span) if caret_is_empty => {
+                (spans[..caret_at].to_vec(), spans[caret_at + 1..].to_vec())
+            }
+            Some(_) => (spans[..=caret_at].to_vec(), spans[caret_at + 1..].to_vec()),
+            None => (spans, Vec::new()),
+        };
+
+        let mut line = div()
+            .id(format!("line-{index}"))
+            .flex()
+            .flex_row()
+            .min_h(px(20.0));
+        if let Some((text, runs)) = styled(&before, font) {
+            line = line.child(StyledText::new(text).with_runs(runs));
+        }
+        if caret_is_empty {
+            line = line.child(
+                div()
+                    .w(px(2.0))
+                    .h(px(16.0))
+                    .rounded(px(1.0))
+                    .bg(rgb(CARET_BG)),
+            );
+        }
+        if let Some((text, runs)) = styled(&after, font) {
+            line = line.child(StyledText::new(text).with_runs(runs));
+        }
+        line
+    }
+}
+
+/// Flatten spans into (text, runs) for `StyledText`; `None` when empty.
+fn styled(spans: &[Span], font: &Font) -> Option<(String, Vec<TextRun>)> {
+    if spans.is_empty() {
+        return None;
+    }
+    let mut text = String::new();
+    let runs = spans
+        .iter()
+        .map(|span| {
+            let (color, background_color) = match span.kind {
+                SpanKind::Plain => (TEXT, None),
+                SpanKind::Selected => (TEXT, Some(SEL_BG)),
+                SpanKind::Caret => (CARET_FG, Some(CARET_BG)),
+            };
+            text.push_str(&span.text);
+            TextRun {
+                len: span.text.len(),
+                font: font.clone(),
+                color: rgb(color).into(),
+                background_color: background_color.map(|bg| rgb(bg).into()),
+                underline: None,
+                strikethrough: None,
+            }
+        })
+        .collect();
+    Some((text, runs))
+}
+
+impl Focusable for Composer {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for Composer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let empty = self.draft.is_empty();
+        let font = window.text_style().font();
+        let lines: Vec<String> = self.draft.text().split('\n').map(str::to_owned).collect();
+        let mut offsets = Vec::with_capacity(lines.len());
+        let mut offset = 0;
+        for line in &lines {
+            offsets.push(offset);
+            offset += line.chars().count() + 1;
+        }
+
+        div().w_full().px_3().py_2().bg(rgb(BG)).child(
+            div()
+                .id("composer-field")
+                .key_context("Composer")
+                .track_focus(&self.focus_handle)
+                .on_key_down(cx.listener(Self::on_key_down))
+                .min_h(px(40.0))
+                .w_full()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(FIELD_BG))
+                .text_size(px(13.0))
+                .text_color(rgb(TEXT))
+                .when(empty, |field| {
+                    field
+                        .text_color(rgb(PLACEHOLDER))
+                        .child("Message prime-agent…")
+                })
+                .when(!empty, |field| {
+                    field.children(
+                        lines.iter().enumerate().map(|(index, line)| {
+                            self.line_element(index, offsets[index], line, &font)
+                        }),
+                    )
+                }),
+        )
+    }
+}

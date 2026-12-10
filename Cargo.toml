@@ -12,6 +12,9 @@ members = [
     "crates/pa-tui",
     "crates/pa-cli",
     "crates/pa-perf",
+    "crates/pa-merida",
+    "crates/chronicle-tree",
+    "crates/devforge/crates/devforge-core",
 ]
 
 # Crossterm 0.28.1's kitty support check holds the process-wide event reader
@@ -20,6 +23,41 @@ members = [
 [patch.crates-io]
 crossterm = { path = "vendor/crossterm" }
 
+# pa-merida consumes the vendored gpui fork closure (same provenance as
+# research/gpui-bevy-spike). The fork republishes its internal crates on
+# crates.io with -gpui-unofficial suffixes; pin every one to the same
+# vendored tree so the graph can never mix vendored and published copies
+# (the fork's own [patch.crates-io] does not propagate through path deps).
+collections-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+derive-refineable-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-apple-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-linux-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-macos-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-macros-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-platform-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-shared-string-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-util-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-web-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-wgpu-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-windows-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+http-client-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+media-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+path-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+perf-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+refineable-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+scheduler-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+sum-tree-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+util-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+util-macros-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+zlog-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+ztracing-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+ztracing-macro-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+
+# gpui-kit consumes the same closure by git rev, and a [patch.crates-io]
+# stanza only intercepts crates.io-sourced deps. Mirror the vendored paths
+# under the git URL too (same recipe as nursery/gpui-bevy-spike) so the
+# graph never mixes vendored and git copies of the fork crates.
 [workspace.package]
 version = "0.10.10"
 edition = "2021"
@@ -45,12 +83,23 @@ pa-factory = { path = "crates/pa-factory" }
 pa-types = { path = "crates/pa-types" }
 pa-ai = { path = "crates/pa-ai" }
 pa-agent = { path = "crates/pa-agent" }
+pa-daemon = { path = "crates/pa-daemon" }
+chronicle-tree = { path = "crates/chronicle-tree" }
+devforge-core = { path = "crates/devforge/crates/devforge-core" }
+rusqlite = { version = "0.43", features = ["bundled"] }
+tokio-rusqlite = { version = "0.10" }
+rusqlite_migration = { version = "2" }
+indexmap = { version = "2" }
+shell-words = { version = "1" }
+portable-pty = { version = "0.9" }
+libc = { version = "0.2" }
+glob = { version = "0.3" }
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 thiserror = "2"
 futures = "0.3"
 toml = "1"
 # Dev-only; the default fork/timeout features are unused.
 proptest = { version = "1.11", default-features = false, features = ["std"] }
-
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
