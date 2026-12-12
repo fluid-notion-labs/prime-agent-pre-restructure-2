@@ -11,7 +11,6 @@ const TEXT_DIM: u32 = 0x9a_9a_a5;
 const GREEN: u32 = 0x3f_bf_6f;
 const AMBER: u32 = 0xd9_a2_4a;
 const GRAY: u32 = 0x5a_5a_65;
-const RED: u32 = 0xd9_534f;
 
 /// Dot + label color for the current connection state.
 fn status_color(status: &ConnectionStatus) -> u32 {
@@ -49,7 +48,6 @@ impl Render for StatusBar {
         let state = self.state.read(cx);
         let status = state.status().clone();
         let socket_path = state.socket_path().to_owned();
-        let error = state.last_error().map(str::to_owned);
         let color = status_color(&status);
 
         div()
@@ -70,12 +68,6 @@ impl Render for StatusBar {
                     .child(div().size(px(8.0)).rounded_full().bg(rgb(color)))
                     .child(status_label(&status)),
             )
-            .children(error.map(|message| {
-                div()
-                    .truncate()
-                    .text_color(rgb(RED))
-                    .child(format!("send failed: {message}"))
-            }))
             .child(div().truncate().child(format!("socket: {socket_path}")))
     }
 }

@@ -5,6 +5,9 @@
 
 pub mod app_state;
 pub mod composer;
+pub mod keymap;
+pub mod task_item;
+pub mod tasks_panel;
 pub mod daemon_client;
 pub mod devforge;
 pub mod devforge_panel;

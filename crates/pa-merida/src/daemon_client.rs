@@ -366,6 +366,29 @@ impl DaemonClient {
             })))
         }
     }
+
+    /// Request the direct rlm children of `active_session_id` and return the
+    /// raw response data (`{ children: [...], eventSequence: N }`).
+    ///
+    /// # Errors
+    ///
+    /// Transport failure, timeout, or the daemon rejected the command.
+    pub async fn get_rlm_children(&self, active_session_id: &str) -> Result<serde_json::Value> {
+        let response = self
+            .request(DaemonCommand::GetRlmChildren {
+                id: None,
+                active_session_id: active_session_id.to_owned(),
+                rest: Default::default(),
+            })
+            .await?;
+        if response.success {
+            Ok(response.data.unwrap_or(serde_json::Value::Null))
+        } else {
+            Err(anyhow::anyhow!(response.error.unwrap_or_else(|| {
+                "The daemon rejected get_rlm_children.".to_owned()
+            })))
+        }
+    }
 }
 
 /// The protocol version the client speaks, for the fake daemon's tests.

@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::app_state::{ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
+use crate::task_item::TaskItem;
 use crate::daemon_client::{DaemonClient, DaemonEvent};
 use crate::devforge::{parse_directive, DevforgeCmd, DevforgeSeam};
 use crate::transcript::TranscriptModel;
@@ -139,6 +140,20 @@ async fn pump(
     mut devforge: DevforgeSeam,
 ) {
     let mut model = TranscriptModel::default();
+    // Initial tasks fetch: get the subagent children for the tasklist view.
+    {
+        let children_data = client.get_rlm_children(&session).await;
+        let tasks = match children_data {
+            Ok(data) => TaskItem::from_children_response(&data),
+            Err(e) => {
+                eprintln!("pa-merida: get_rlm_children: {e:#}");
+                Vec::new()
+            }
+        };
+        let _ = ui.send(UiUpdate::Tasks(tasks));
+    }
+    // Signal that the initial data is loaded (drains any queued early-input mode).
+    let _ = ui.send(UiUpdate::Ready);
     // Directives already steered from a given assistant message id: a
     // message replays as both `message` and `message_delta` frames.
     let mut steered: std::collections::HashSet<(String, DevforgeCmd)> =
@@ -175,7 +190,7 @@ async fn pump(
                             sender.send_prompt(&session, &format!("[devforge] {notice}")).await
                         {
                             eprintln!("pa-merida: devforge notice send failed: {error:#}");
-                            let _ = ui.send(UiUpdate::Error(format!("{error:#}")));
+                            let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
                         }
                     });
                 }
@@ -189,7 +204,7 @@ async fn pump(
                     tokio::spawn(async move {
                         if let Err(error) = sender.send_prompt(&session, &text).await {
                             eprintln!("pa-merida: send failed: {error:#}");
-                            let _ = ui.send(UiUpdate::Error(format!("{error:#}")));
+                            let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
                         }
                     });
                 }
@@ -430,6 +445,7 @@ mod tests {
                     }
                 }
                 Ok(Some(UiUpdate::Rows(new_rows))) => rows = new_rows,
+                Ok(Some(UiUpdate::Tasks(_))) | Ok(Some(UiUpdate::Ready)) => {}
                 _ => break,
             }
         }
@@ -471,6 +487,7 @@ mod tests {
         while let Ok(update) = tokio::time::timeout(Duration::from_secs(5), ui_rx.recv()).await {
             match update {
                 Some(UiUpdate::Status(status)) => statuses.push(status),
+                Some(UiUpdate::Tasks(_)) | Some(UiUpdate::Ready) => {}
                 _ => break,
             }
         }

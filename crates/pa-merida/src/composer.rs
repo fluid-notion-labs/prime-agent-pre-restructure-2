@@ -7,7 +7,8 @@ use gpui::{
     Render, StyledText, TextRun, Window,
 };
 
-use crate::app_state::{AppState, MessageSink, TranscriptRow};
+use crate::app_state::{AppMode, AppState, MessageSink, TranscriptRow};
+use crate::keymap::{lookup, Action, KeyTier};
 use crate::editing::{line_spans, Draft, Span, SpanKind};
 
 /// Palette: dark surfaces, dim placeholder, selection and caret accents.
@@ -84,6 +85,27 @@ impl Composer {
         let alt = modifiers.alt;
 
         match key {
+            // Inner-circle keys: live from first frame, always handled regardless of
+            // other modifier combos.
+            _ if {
+                let b = lookup(ctrl, alt, key);
+                b.map(|b| b.tier == KeyTier::InnerCircle).unwrap_or(false)
+            } => {
+                if let Some(b) = lookup(ctrl, alt, key) {
+                    match b.action {
+                        Action::ToggleTasklist => {
+                            self.state.update(cx, |state, _| {
+                                state.toggle_tasklist();
+                            });
+                            cx.notify();
+                        }
+                        Action::TogglePalette => {
+                            // palette not yet implemented; absorb the key
+                        }
+                        _ => {}
+                    }
+                }
+            }
             "enter" if !modifiers.modified() => {
                 self.send(cx);
             }
@@ -152,10 +174,26 @@ impl Composer {
                 cx.notify();
             }
             "v" if ctrl => self.paste(cx),
-            _ if !modifiers.modified() => {
-                if let Some(typed) = keystroke.key_char.as_ref() {
-                    self.draft.insert(typed);
+            "escape" if !modifiers.modified() => {
+                // In tasklist mode: Esc returns to chat.
+                let mode_changed = self.state.update(cx, |state, _| state.exit_mode());
+                if mode_changed {
                     cx.notify();
+                }
+                // Do not consume: let it fall through for other escape uses.
+            }
+            _ if !modifiers.modified() => {
+                // Drop all non-character keys while in tasklist mode; only
+                // navigate within the panel.
+                let in_tasklist = self
+                    .state
+                    .read(cx)
+                    .mode() == AppMode::Tasklist;
+                if !in_tasklist {
+                    if let Some(typed) = keystroke.key_char.as_ref() {
+                        self.draft.insert(typed);
+                        cx.notify();
+                    }
                 }
             }
             _ => {}
@@ -193,7 +231,7 @@ impl Composer {
             .get(caret_at)
             .is_some_and(|span| span.kind == SpanKind::Caret && span.text.is_empty());
         let (before, after) = match spans.get(caret_at) {
-            Some(span) if caret_is_empty => {
+            Some(_span) if caret_is_empty => {
                 (spans[..caret_at].to_vec(), spans[caret_at + 1..].to_vec())
             }
             Some(_) => (spans[..=caret_at].to_vec(), spans[caret_at + 1..].to_vec()),

@@ -1,11 +1,11 @@
 //! pa-merida: GPUI desktop client for prime-agent.
 //!
-//! One window: a project sidebar on the left, and the daemon-facing column
-//! on the right, composed from the shared [`AppState`] (status bar +
-//! settings menu, transcript view, composer). The wiring module keeps a
-//! live daemon connection and drives app state; the sidebar reads its
-//! forest from a locally owned chronicle-tree database; the composer edits
-//! its own draft model and sends through the wiring's sink.
+//! One window, two modes:
+//! - **Chat** (default): project sidebar left, daemon-facing column right.
+//! - **Tasklist** (ctrl-t): full-screen task view replacing the main content.
+//!
+//! The [`AppState`] owns the current mode; [`Composer`] forwards ctrl-t to it
+//! via the keymap.
 
 use gpui::prelude::*;
 use gpui::{
@@ -15,7 +15,7 @@ use gpui::{
 use gpui_platform::application;
 use pa_daemon::socket::default_daemon_socket_path;
 
-use pa_merida::app_state::AppState;
+use pa_merida::app_state::{AppMode, AppState};
 use pa_merida::composer::Composer;
 use pa_merida::devforge;
 use pa_merida::devforge_panel::DevforgePanel;
@@ -23,46 +23,38 @@ use pa_merida::project_tree::LocalChronicle;
 use pa_merida::settings_menu::SettingsMenu;
 use pa_merida::sidebar::SidebarView;
 use pa_merida::status_bar::StatusBar;
+use pa_merida::tasks_panel::TasksPanel;
 use pa_merida::transcript_view::TranscriptView;
 use pa_merida::wiring;
 
 /// Palette: the root surface behind all regions.
 const BG: u32 = 0x10_10_14;
 const TEXT: u32 = 0xd8_d8_df;
+const TEXT_DIM: u32 = 0x9a_9a_a5;
 /// Width of the whole left column (devforge panel + project forest),
 /// matching `sidebar::SIDEBAR_WIDTH`.
 const SIDEBAR_WIDTH: f32 = 240.0;
 
-/// Root view: devforge panel + project sidebar left, daemon-facing
-/// column right.
+/// Root view: switches between chat layout and full-screen tasklist.
 struct MeridaApp {
+    state: Entity<AppState>,
     devforge: Entity<DevforgePanel>,
     sidebar: Entity<SidebarView>,
     status_bar: Entity<StatusBar>,
     transcript: Entity<TranscriptView>,
     composer: Entity<Composer>,
     settings: Entity<SettingsMenu>,
+    tasks_panel: Entity<TasksPanel>,
 }
 
 impl Render for MeridaApp {
-    fn render(&mut self, _window: &mut Window, _cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            // LEFT: devforge scenario panel (top), project forest below.
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .w(px(SIDEBAR_WIDTH))
-                    .child(self.devforge.clone())
-                    .child(div().flex_1().min_h_0().child(self.sidebar.clone())),
-            )
-            // RIGHT: the original single column, unchanged inside.
-            .child(
-                div()
+    fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let mode = self.state.read(cx).mode();
+        let loading_hint = self.state.read(cx).loading_hint();
+
+        match mode {
+            AppMode::Chat => {
+                let mut right_col = div()
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -76,27 +68,77 @@ impl Render for MeridaApp {
                             .child(self.settings.clone()),
                     )
                     .child(self.transcript.clone())
-                    .child(self.composer.clone()),
-            )
+                    .child(self.composer.clone());
+
+                // Loading hint: shown while the daemon attaches.
+                if let Some(hint) = loading_hint {
+                    right_col = right_col.child(
+                        div()
+                            .px(px(12.0))
+                            .py(px(4.0))
+                            .text_color(rgb(TEXT_DIM))
+                            .child(hint),
+                    );
+                }
+
+                div()
+                    .size_full()
+                    .flex()
+                    .bg(rgb(BG))
+                    .text_color(rgb(TEXT))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w(px(SIDEBAR_WIDTH))
+                            .child(self.devforge.clone())
+                            .child(div().flex_1().min_h_0().child(self.sidebar.clone())),
+                    )
+                    .child(right_col)
+            }
+            AppMode::Tasklist => {
+                // Sync the tasks panel with current tasks on each render.
+                let tasks = self.state.read(cx).tasks().to_vec();
+                self.tasks_panel.update(cx, |panel, _| {
+                    panel.update_tasks(tasks);
+                });
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .bg(rgb(BG))
+                    .text_color(rgb(TEXT))
+                    // Header bar: title + esc hint
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(16.0))
+                            .px(px(16.0))
+                            .py(px(8.0))
+                            .bg(rgb(0x16_16_1b))
+                            .child(div().text_color(rgb(TEXT)).child("tasks"))
+                            .child(
+                                div()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child("esc or ctrl-t to return"),
+                            ),
+                    )
+                    .child(div().flex_1().min_h_0().child(self.tasks_panel.clone()))
+            }
+        }
     }
 }
 
 fn main() {
-    // The wiring runs its tokio futures (connect, hello, event stream) on
-    // this runtime; UI updates cross into gpui through a channel.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("pa-merida: tokio runtime");
-    // The gpui app closure is dropped right after startup: hand it a handle
-    // clone, never the runtime itself (dropping the runtime would kill the
-    // wiring futures the moment the window opens).
     let runtime_handle = runtime.handle().clone();
     let socket_path = default_daemon_socket_path();
 
     let app = move |cx: &mut App| {
-        // Kit init (theme, keymaps, component globals) before any window
-        // opens; the theme is flipped to dark to match the fixed palette.
         gpui_kit::init(cx);
         gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
         let bounds = Bounds {
@@ -109,8 +151,6 @@ fn main() {
                 ..Default::default()
             },
             |window, cx| {
-                // Devforge bridge: the scenario root is this workspace
-                // (compile-time anchor, same rule as the sidebar db).
                 let merida_root =
                     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
                 let (devforge_handle, mut devforge_events, devforge_seam) =
@@ -119,7 +159,6 @@ fn main() {
                     wiring::launch(&runtime_handle, socket_path.clone(), devforge_seam);
                 let state = cx.new(|_| AppState::new(socket_path.display().to_string()));
 
-                // Fold the devforge bridge's events into the panel.
                 let devforge = cx.new(|_| DevforgePanel::new(devforge_handle.clone()));
                 let pump_devforge = devforge.clone();
                 cx.spawn(async move |cx| {
@@ -132,7 +171,6 @@ fn main() {
                 })
                 .detach();
 
-                // Drain the wiring's updates into app state.
                 let pump_state = state.clone();
                 cx.spawn(async move |cx| {
                     while let Some(update) = ui_rx.recv().await {
@@ -143,12 +181,6 @@ fn main() {
                 })
                 .detach();
 
-                // The sidebar owns a chronicle-tree database under the
-                // crate-local tmp/ directory (created on first run), seeded
-                // with the demo project through the op builder. The path is
-                // anchored to the crate root (compile time) so the cwd the
-                // app is launched from cannot fork the database into a
-                // second, surprise seed.
                 let mut sidebar_db = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
                 sidebar_db.push("tmp/merida-sidebar.db");
                 let sidebar = cx.new(|cx| {
@@ -161,22 +193,23 @@ fn main() {
                 let transcript = cx.new(|_| TranscriptView::new(state.clone()));
                 let composer = cx.new(|cx| Composer::new(state.clone(), Box::new(sink), cx));
                 let settings = cx.new(|_| SettingsMenu::new());
+                let tasks_panel = cx.new(|_| TasksPanel::new());
                 window.focus(&composer.focus_handle(cx), cx);
                 cx.new(|_| MeridaApp {
+                    state,
                     devforge,
                     sidebar,
                     status_bar,
                     transcript,
                     composer,
                     settings,
+                    tasks_panel,
                 })
             },
         )
         .expect("pa-merida: failed to open window");
-        // Devforge ready_when anchor for the `run` profile.
         println!("pa-merida ready");
         cx.activate(true);
     };
-    // Kit icons render blank unless the app registers an asset source.
     application().with_assets(gpui_kit::assets::Assets).run(app);
 }
