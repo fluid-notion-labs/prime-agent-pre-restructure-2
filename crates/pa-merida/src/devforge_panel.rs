@@ -72,7 +72,9 @@ impl DevforgePanel {
                 }
             }
             DevforgeEvent::Stream(devforge_core::ipc::StreamEvent::LogLine {
-                service, line, ..
+                service,
+                line,
+                ..
             }) => {
                 if let Some(row) = self.services.iter_mut().find(|r| *r.name == service) {
                     row.tail = tail_of(&line);
@@ -177,18 +179,14 @@ impl Render for DevforgePanel {
                     .flex()
                     .flex_wrap()
                     .gap_2()
-                    .children(
-                        self.profiles
-                            .iter()
-                            .map(|p| {
-                                self.button(
-                                    &format!("profile-{p}"),
-                                    p,
-                                    DevforgeCmd::StartProfile(Some(p.clone())),
-                                    cx,
-                                )
-                            }),
-                    )
+                    .children(self.profiles.iter().map(|p| {
+                        self.button(
+                            &format!("profile-{p}"),
+                            p,
+                            DevforgeCmd::StartProfile(Some(p.clone())),
+                            cx,
+                        )
+                    }))
                     .when(self.connected, |row| {
                         row.child(self.button("stop-all", "stop", DevforgeCmd::StopAll, cx))
                             .child(self.button("reload", "reload", DevforgeCmd::Reload, cx))
@@ -204,7 +202,11 @@ impl Render for DevforgePanel {
                         .children(self.jobs.iter().map(|j| {
                             self.button(
                                 &format!("job-{}", j.name),
-                                if j.stale { format!("{} (stale)", j.name) } else { j.name.clone() },
+                                if j.stale {
+                                    format!("{} (stale)", j.name)
+                                } else {
+                                    j.name.clone()
+                                },
                                 DevforgeCmd::RunJob(j.name.clone()),
                                 cx,
                             )
@@ -224,20 +226,18 @@ impl Render for DevforgePanel {
                     .rounded_md()
                     .bg(rgb(CARD))
                     .child(
-                        div().flex().items_center().gap_2().child(
-                            div()
-                                .w(px(8.0))
-                                .h(px(8.0))
-                                .rounded_full()
-                                .bg(rgb(row.dot)),
-                        )
-                        .child(div().child(row.name.clone()))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(TEXT_DIM))
-                                .child(format!("{}{meta}", row.state)),
-                        ),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(rgb(row.dot)))
+                            .child(div().child(row.name.clone()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child(format!("{}{meta}", row.state)),
+                            ),
                     )
                     .when(!row.tail.is_empty(), |card| {
                         card.child(
@@ -250,12 +250,7 @@ impl Render for DevforgePanel {
             }))
             // connection / error line
             .when_some(self.message.clone(), |col, msg| {
-                col.child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(TEXT_DIM))
-                        .child(msg),
-                )
+                col.child(div().text_xs().text_color(rgb(TEXT_DIM)).child(msg))
             })
             .text_color(rgb(TEXT))
             .text_size(px(12.0))

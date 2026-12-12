@@ -10,3 +10,7 @@ fmt-*.log
 tests-*.log
 test-compile-*.log
 
+
+# Local-dev workspace symlinks (machine-specific absolute paths; not shared)
+/crates/chronicle-tree
+/crates/devforge

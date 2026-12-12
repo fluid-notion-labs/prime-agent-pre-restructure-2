@@ -17,8 +17,11 @@ fn mixed() -> AgentView {
         text: "user 0".to_string(),
     });
     v.push(TranscriptItem::Assistant {
-        blocks: vec![MessageBlock::Text("assistant reply 0
-".repeat(40))],
+        blocks: vec![MessageBlock::Text(
+            "assistant reply 0
+"
+            .repeat(40),
+        )],
         has_tool_calls: true,
     });
     v.push(TranscriptItem::ToolCall {
@@ -28,18 +31,23 @@ fn mixed() -> AgentView {
     });
     v.push(TranscriptItem::UserMessage {
         text: "user 1
-second line".to_string(),
+second line"
+            .to_string(),
     });
     v.push(TranscriptItem::SystemNote {
         text: "a muted note".to_string(),
     });
     v.push(TranscriptItem::UserMessage {
         text: "user 2
-second line".to_string(),
+second line"
+            .to_string(),
     });
     v.push(TranscriptItem::Assistant {
-        blocks: vec![MessageBlock::Text("assistant reply 2
-".repeat(40))],
+        blocks: vec![MessageBlock::Text(
+            "assistant reply 2
+"
+            .repeat(40),
+        )],
         has_tool_calls: false,
     });
     v

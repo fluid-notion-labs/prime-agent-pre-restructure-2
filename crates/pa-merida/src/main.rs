@@ -153,7 +153,7 @@ fn main() {
                 sidebar_db.push("tmp/merida-sidebar.db");
                 let sidebar = cx.new(|cx| {
                     let store = LocalChronicle::open_or_seed(&sidebar_db)
-                            .expect("opening or seeding the sidebar db");
+                        .expect("opening or seeding the sidebar db");
                     SidebarView::new(&store, cx).expect("building the project sidebar")
                 });
 

@@ -99,7 +99,11 @@ pub struct DevforgeSeam {
 pub fn launch(
     runtime: &tokio::runtime::Handle,
     root: PathBuf,
-) -> (DevforgeHandle, UnboundedReceiver<DevforgeEvent>, DevforgeSeam) {
+) -> (
+    DevforgeHandle,
+    UnboundedReceiver<DevforgeEvent>,
+    DevforgeSeam,
+) {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (events_tx, events_rx) = mpsc::unbounded_channel();
     let (notices_tx, notices_rx) = mpsc::unbounded_channel();
@@ -210,7 +214,12 @@ fn greeting(status: &ScenarioStatus) -> String {
 
 /// Notice for one state transition: the vocabulary the agent reasons over.
 fn transition_notice(t: &Transition) -> String {
-    format!("{}: {} -> {}", t.service, state_name(t.from), state_name(t.to))
+    format!(
+        "{}: {} -> {}",
+        t.service,
+        state_name(t.from),
+        state_name(t.to)
+    )
 }
 
 /// Wire name of a state ("up", "compiling", …). The shared vocabulary of
@@ -368,8 +377,14 @@ mod tests {
             parse_directive("devforge logs build"),
             Some(DevforgeCmd::Logs("build".into()))
         );
-        assert_eq!(parse_directive("devforge status"), Some(DevforgeCmd::Status));
-        assert_eq!(parse_directive("devforge reload"), Some(DevforgeCmd::Reload));
+        assert_eq!(
+            parse_directive("devforge status"),
+            Some(DevforgeCmd::Status)
+        );
+        assert_eq!(
+            parse_directive("devforge reload"),
+            Some(DevforgeCmd::Reload)
+        );
     }
 
     #[test]
