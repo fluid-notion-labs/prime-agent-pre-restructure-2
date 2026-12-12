@@ -100,12 +100,64 @@ impl Composer {
                             cx.notify();
                         }
                         Action::TogglePalette => {
-                            // palette not yet implemented; absorb the key
+                            self.state.update(cx, |state, _| {
+                                state.toggle_view_picker();
+                            });
+                            cx.notify();
                         }
                         _ => {}
                     }
                 }
             }
+            // ── view-picker key routing ──────────────────────────────────────────
+            _ if self.state.read(cx).mode() == AppMode::ViewPicker => {
+                match key {
+                    "escape" if !modifiers.modified() => {
+                        self.state.update(cx, |state, _| {
+                            state.exit_mode();
+                        });
+                        cx.notify();
+                    }
+                    "enter" if !modifiers.modified() => {
+                        self.state.update(cx, |state, _| {
+                            let filter = state.picker_commit();
+                            state.set_view_filter(filter);
+                            state.exit_mode();
+                        });
+                        cx.notify();
+                    }
+                    "backspace" if !modifiers.modified() => {
+                        self.state.update(cx, |state, _| {
+                            state.picker_backspace();
+                        });
+                        cx.notify();
+                    }
+                    "up" | "k" if !modifiers.modified() => {
+                        self.state.update(cx, |state, _| {
+                            state.picker_move(-1);
+                        });
+                        cx.notify();
+                    }
+                    "down" | "j" if !modifiers.modified() => {
+                        self.state.update(cx, |state, _| {
+                            state.picker_move(1);
+                        });
+                        cx.notify();
+                    }
+                    _ => {
+                        // Type-to-filter: append printable chars.
+                        if !modifiers.modified() {
+                            if let Some(ch) = keystroke.key_char.as_ref() {
+                                self.state.update(cx, |state, _| {
+                                    state.picker_push_char(ch);
+                                });
+                                cx.notify();
+                            }
+                        }
+                    }
+                }
+            }
+            // ── normal chat key routing ───────────────────────────────────────────
             "enter" if !modifiers.modified() => {
                 self.send(cx);
             }
@@ -183,13 +235,10 @@ impl Composer {
                 // Do not consume: let it fall through for other escape uses.
             }
             _ if !modifiers.modified() => {
-                // Drop all non-character keys while in tasklist mode; only
-                // navigate within the panel.
-                let in_tasklist = self
-                    .state
-                    .read(cx)
-                    .mode() == AppMode::Tasklist;
-                if !in_tasklist {
+                // Drop all non-character keys while in tasklist or view-picker mode.
+                let mode = self.state.read(cx).mode();
+                let draft_active = matches!(mode, AppMode::Chat);
+                if draft_active {
                     if let Some(typed) = keystroke.key_char.as_ref() {
                         self.draft.insert(typed);
                         cx.notify();

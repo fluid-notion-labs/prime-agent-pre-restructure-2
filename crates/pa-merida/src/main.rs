@@ -25,6 +25,7 @@ use pa_merida::sidebar::SidebarView;
 use pa_merida::status_bar::StatusBar;
 use pa_merida::tasks_panel::TasksPanel;
 use pa_merida::transcript_view::TranscriptView;
+use pa_merida::view_picker::ViewPicker;
 use pa_merida::wiring;
 
 /// Palette: the root surface behind all regions.
@@ -45,6 +46,7 @@ struct MeridaApp {
     composer: Entity<Composer>,
     settings: Entity<SettingsMenu>,
     tasks_panel: Entity<TasksPanel>,
+    view_picker: Entity<ViewPicker>,
 }
 
 impl Render for MeridaApp {
@@ -53,8 +55,10 @@ impl Render for MeridaApp {
         let loading_hint = self.state.read(cx).loading_hint();
 
         match mode {
-            AppMode::Chat => {
+            AppMode::Chat | AppMode::ViewPicker => {
+                let picker_open = mode == AppMode::ViewPicker;
                 let mut right_col = div()
+                    .relative()
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -79,6 +83,11 @@ impl Render for MeridaApp {
                             .text_color(rgb(TEXT_DIM))
                             .child(hint),
                     );
+                }
+
+                // View-picker overlay: floats on top when ctrl-p is active.
+                if picker_open {
+                    right_col = right_col.child(self.view_picker.clone());
                 }
 
                 div()
@@ -194,6 +203,7 @@ fn main() {
                 let composer = cx.new(|cx| Composer::new(state.clone(), Box::new(sink), cx));
                 let settings = cx.new(|_| SettingsMenu::new());
                 let tasks_panel = cx.new(|_| TasksPanel::new());
+                let view_picker = cx.new(|_| ViewPicker::new(state.clone()));
                 window.focus(&composer.focus_handle(cx), cx);
                 cx.new(|_| MeridaApp {
                     state,
@@ -204,6 +214,7 @@ fn main() {
                     composer,
                     settings,
                     tasks_panel,
+                    view_picker,
                 })
             },
         )

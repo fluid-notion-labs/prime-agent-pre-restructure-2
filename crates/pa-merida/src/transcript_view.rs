@@ -1,9 +1,10 @@
 //! Scrolling list of transcript rows rendered from the shared state.
+//! Rows are filtered by the active [`ViewFilter`] before rendering.
 
 use gpui::prelude::*;
 use gpui::{div, px, relative, rgb, AnyElement, Context, Entity, Render, Window};
 
-use crate::app_state::{AppState, TranscriptRow};
+use crate::app_state::{AppState, TranscriptRow, ViewFilter};
 
 /// Palette: dark surfaces, muted labels, per-variant text tones.
 const BG: u32 = 0x10_10_14;
@@ -35,7 +36,15 @@ fn row_element(index: usize, row: &TranscriptRow) -> AnyElement {
         .into_any_element()
 }
 
-/// Scrolling transcript: all rows from app state, oldest first.
+/// Empty-state message: different text when a filter is active vs no data yet.
+fn empty_message(filter: ViewFilter) -> String {
+    match filter {
+        ViewFilter::All | ViewFilter::Protocol => "No messages yet".to_owned(),
+        other => format!("{}: no messages yet", other.label()),
+    }
+}
+
+/// Scrolling transcript: rows from app state filtered by the active view filter.
 pub struct TranscriptView {
     state: Entity<AppState>,
 }
@@ -50,7 +59,14 @@ impl TranscriptView {
 
 impl Render for TranscriptView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.state.read(cx).transcript().to_vec();
+        let st = self.state.read(cx);
+        let filter = st.view_filter();
+        let rows: Vec<TranscriptRow> = st
+            .transcript()
+            .iter()
+            .filter(|row| filter.matches(row))
+            .cloned()
+            .collect();
 
         div()
             .id("transcript")
@@ -67,7 +83,7 @@ impl Render for TranscriptView {
                 div()
                     .text_size(px(13.0))
                     .text_color(rgb(LABEL))
-                    .child("No messages yet")
+                    .child(empty_message(filter))
             }))
             .children(
                 rows.iter()

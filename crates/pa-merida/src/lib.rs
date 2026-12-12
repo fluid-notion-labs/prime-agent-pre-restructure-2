@@ -18,6 +18,7 @@ pub mod sidebar;
 pub mod status_bar;
 pub mod transcript;
 pub mod transcript_view;
+pub mod view_picker;
 pub mod wiring;
 
 pub use daemon_client::{DaemonClient, DaemonEvent};

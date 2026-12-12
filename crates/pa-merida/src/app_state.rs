@@ -38,6 +38,123 @@ pub enum AppMode {
     Chat,
     /// Full-screen tasklist overlay.
     Tasklist,
+    /// View-filter picker overlay (ctrl-p).
+    ViewPicker,
+}
+
+/// One entry in the view-filter picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewFilter {
+    // --- Conversation ---
+    All,
+    Chat,
+    UserOnly,
+    AssistantOnly,
+    Thinking,
+    // --- Tools ---
+    Tools,
+    Bash,
+    FileEdits,
+    PythonRepl,
+    ToolErrors,
+    // --- System ---
+    Protocol,
+    Compaction,
+    // --- Agents ---
+    AgentMessages,
+    SubagentProgress,
+    // --- Cost ---
+    UsageCost,
+}
+
+impl Default for ViewFilter {
+    fn default() -> Self {
+        Self::All
+    }
+}
+
+impl ViewFilter {
+    /// Human-readable label shown in the picker.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All messages",
+            Self::Chat => "Chat",
+            Self::UserOnly => "User input",
+            Self::AssistantOnly => "Assistant replies",
+            Self::Thinking => "Thinking",
+            Self::Tools => "Tool calls",
+            Self::Bash => "Bash",
+            Self::FileEdits => "File edits",
+            Self::PythonRepl => "Python REPL",
+            Self::ToolErrors => "Tool errors",
+            Self::Protocol => "Protocol (raw)",
+            Self::Compaction => "Compaction",
+            Self::AgentMessages => "Agent messages",
+            Self::SubagentProgress => "Subagent progress",
+            Self::UsageCost => "Usage / cost",
+        }
+    }
+
+    /// Group label for the picker's visual grouping.
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::All => "",
+            Self::Chat | Self::UserOnly | Self::AssistantOnly | Self::Thinking => "Conversation",
+            Self::Tools | Self::Bash | Self::FileEdits | Self::PythonRepl | Self::ToolErrors => {
+                "Tools"
+            }
+            Self::Protocol | Self::Compaction => "System",
+            Self::AgentMessages | Self::SubagentProgress => "Agents",
+            Self::UsageCost => "Cost",
+        }
+    }
+
+    /// Whether `row` should be shown under this filter.
+    pub fn matches(self, row: &TranscriptRow) -> bool {
+        match self {
+            Self::All | Self::Protocol => true,
+            Self::Chat => matches!(row, TranscriptRow::User { .. } | TranscriptRow::Assistant { .. }),
+            Self::UserOnly => matches!(row, TranscriptRow::User { .. }),
+            Self::AssistantOnly => matches!(row, TranscriptRow::Assistant { .. }),
+            Self::Thinking => false, // thinking stripped in wiring; no rows today
+            Self::Tools => matches!(row, TranscriptRow::Tool { .. }),
+            Self::Bash => {
+                matches!(row, TranscriptRow::Tool { name, .. } if name == "bash")
+            }
+            Self::FileEdits => {
+                matches!(row, TranscriptRow::Tool { name, .. } if name == "edit")
+            }
+            Self::PythonRepl => {
+                matches!(row, TranscriptRow::Tool { name, .. } if name == "python_repl")
+            }
+            Self::ToolErrors => {
+                matches!(row, TranscriptRow::Tool { text, .. } if text.starts_with("error:"))
+            }
+            // Future entries: 0 rows today.
+            Self::Compaction | Self::AgentMessages | Self::SubagentProgress | Self::UsageCost => {
+                false
+            }
+        }
+    }
+
+    /// All variants, in picker display order.
+    pub const ALL: &'static [Self] = &[
+        Self::All,
+        Self::Chat,
+        Self::UserOnly,
+        Self::AssistantOnly,
+        Self::Thinking,
+        Self::Tools,
+        Self::Bash,
+        Self::FileEdits,
+        Self::PythonRepl,
+        Self::ToolErrors,
+        Self::Protocol,
+        Self::Compaction,
+        Self::AgentMessages,
+        Self::SubagentProgress,
+        Self::UsageCost,
+    ];
 }
 
 /// Early-input queue: one slot for inner-circle mode keys pressed before
@@ -67,8 +184,8 @@ impl EarlyQueue {
     pub fn hint(&self) -> Option<&'static str> {
         match self.queued {
             Some(AppMode::Tasklist) => Some("loading, tasklist queued"),
-            Some(AppMode::Chat) => None,
-            None => None,
+            Some(AppMode::ViewPicker) => Some("loading, view picker queued"),
+            Some(AppMode::Chat) | None => None,
         }
     }
 }
@@ -96,6 +213,11 @@ pub struct AppState {
     ui_ready: bool,
     early_queue: EarlyQueue,
     tasks: Vec<TaskItem>,
+    view_filter: ViewFilter,
+    /// Type-to-filter query while the picker is open.
+    picker_query: String,
+    /// Index into the filtered variant list; clamped on mutation.
+    picker_selected: usize,
 }
 
 impl AppState {
@@ -110,6 +232,9 @@ impl AppState {
             ui_ready: false,
             early_queue: EarlyQueue::default(),
             tasks: Vec::new(),
+            view_filter: ViewFilter::default(),
+            picker_query: String::new(),
+            picker_selected: 0,
         }
     }
 
@@ -190,11 +315,13 @@ impl AppState {
         self.mode = match self.mode {
             AppMode::Chat => AppMode::Tasklist,
             AppMode::Tasklist => AppMode::Chat,
+            // ViewPicker is closed by toggle_view_picker, not toggle_tasklist.
+            AppMode::ViewPicker => AppMode::ViewPicker,
         };
         true
     }
 
-    /// Return to Chat mode from any overlay.
+    /// Return to Chat mode from any overlay (Tasklist or ViewPicker).
     pub fn exit_mode(&mut self) -> bool {
         if self.mode == AppMode::Chat {
             return false;
@@ -212,6 +339,103 @@ impl AppState {
 
     pub fn replace_tasks(&mut self, tasks: Vec<TaskItem>) {
         self.tasks = tasks;
+    }
+
+    // ── view filter ───────────────────────────────────────────────────────
+
+    /// The active view filter.
+    #[must_use]
+    pub fn view_filter(&self) -> ViewFilter {
+        self.view_filter
+    }
+
+    /// Set the active view filter directly (called by picker_commit).
+    pub fn set_view_filter(&mut self, filter: ViewFilter) {
+        self.view_filter = filter;
+    }
+
+    /// The current type-to-filter query string.
+    #[must_use]
+    pub fn picker_query(&self) -> &str {
+        &self.picker_query
+    }
+
+    /// The currently highlighted picker index (into the filtered list).
+    #[must_use]
+    pub fn picker_selected(&self) -> usize {
+        self.picker_selected
+    }
+
+    /// Append a character to the picker query and reset selection to 0.
+    pub fn picker_push_char(&mut self, ch: &str) {
+        self.picker_query.push_str(ch);
+        self.picker_selected = 0;
+    }
+
+    /// Remove the last character from the picker query.
+    pub fn picker_backspace(&mut self) {
+        self.picker_query.pop();
+        self.picker_selected = 0;
+    }
+
+    /// Move the picker selection by `delta` (+1 down, -1 up), clamped.
+    pub fn picker_move(&mut self, delta: i32) {
+        let len = self.picker_filtered().len();
+        if len == 0 {
+            return;
+        }
+        let next = self.picker_selected as i32 + delta;
+        self.picker_selected = next.clamp(0, len as i32 - 1) as usize;
+    }
+
+    /// Commit the highlighted entry: returns the selected filter (or the
+    /// current one when nothing is highlighted).
+    pub fn picker_commit(&mut self) -> ViewFilter {
+        let filtered = self.picker_filtered();
+        filtered
+            .get(self.picker_selected)
+            .copied()
+            .unwrap_or(self.view_filter)
+    }
+
+    /// Filtered variant list matching the current query (case-insensitive
+    /// substring on label or group).
+    pub fn picker_filtered(&self) -> Vec<ViewFilter> {
+        let q = self.picker_query.to_lowercase();
+        ViewFilter::ALL
+            .iter()
+            .copied()
+            .filter(|f| {
+                if q.is_empty() {
+                    return true;
+                }
+                f.label().to_lowercase().contains(&q)
+                    || f.group().to_lowercase().contains(&q)
+            })
+            .collect()
+    }
+
+    /// Toggle the view-picker overlay.  Only works from Chat mode (does not
+    /// interrupt Tasklist mode).  Clears the query and resets selection when
+    /// opening.  Returns `true` when the mode actually changed.
+    pub fn toggle_view_picker(&mut self) -> bool {
+        match self.mode {
+            AppMode::ViewPicker => {
+                self.mode = AppMode::Chat;
+                true
+            }
+            AppMode::Chat => {
+                if !self.ui_ready {
+                    self.early_queue.enqueue(AppMode::ViewPicker);
+                    return false;
+                }
+                self.picker_query.clear();
+                self.picker_selected = 0;
+                self.mode = AppMode::ViewPicker;
+                true
+            }
+            AppMode::Tasklist => false,
+        }
     }
 
     // ── update dispatch ───────────────────────────────────────────────────
