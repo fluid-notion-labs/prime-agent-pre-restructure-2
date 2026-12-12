@@ -107,19 +107,47 @@ pub(crate) fn source_checkout_root() -> Option<&'static std::path::Path> {
 /// The directory of built-in skills shipped with the package (TS
 /// `getBundledSkillsDir`): `skills/` next to the executable (the packaged
 /// layout), falling back to the workspace `skills/` for source checkouts
-/// (TS keeps built-in skills at the package root next to `src/`).
+/// (TS keeps built-in skills at the package root next to `src/`), and then
+/// to `$XDG_DATA_HOME/prime-agent/skills` (default
+/// `~/.local/share/prime-agent/skills`) for dev-binary deployments where
+/// neither prior path exists.
 #[must_use]
 pub fn get_bundled_skills_dir() -> PathBuf {
-    let packaged = package_dir().join("skills");
+    resolve_bundled_skills_dir(&package_dir(), source_checkout_root(), &xdg_data_home())
+}
+
+fn xdg_data_home() -> PathBuf {
+    if let Ok(dir) = std::env::var("XDG_DATA_HOME") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    home_dir().join(".local/share")
+}
+
+pub(crate) fn resolve_bundled_skills_dir(
+    package_dir: &std::path::Path,
+    source_root: Option<&std::path::Path>,
+    xdg_data_home: &std::path::Path,
+) -> PathBuf {
+    let packaged = package_dir.join("skills");
     if packaged.is_dir() {
+        tracing::debug!(path = %packaged.display(), "bundled skills: packaged layout");
         return packaged;
     }
-    if let Some(root) = source_checkout_root() {
+    if let Some(root) = source_root {
         let source_checkout = root.join("skills");
         if source_checkout.is_dir() {
+            tracing::debug!(path = %source_checkout.display(), "bundled skills: source checkout");
             return source_checkout;
         }
     }
+    let xdg = xdg_data_home.join("prime-agent/skills");
+    if xdg.is_dir() {
+        tracing::debug!(path = %xdg.display(), "bundled skills: XDG_DATA_HOME fallback");
+        return xdg;
+    }
+    tracing::debug!(path = %packaged.display(), "bundled skills: not found, using packaged path");
     packaged
 }
 

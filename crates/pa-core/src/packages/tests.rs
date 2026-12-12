@@ -484,3 +484,63 @@ fn exe_dir_of_resolves_a_launcher_symlink() {
     assert_eq!(exe_dir_of(&launcher), Some(libexec.clone()));
     assert_eq!(exe_dir_of(&real), Some(libexec));
 }
+
+#[test]
+fn resolve_readme_path_prefers_packaged_readme_and_falls_back_to_source_checkout() {
+    let root = tempfile::tempdir().unwrap();
+    let packaged = root.path().join("release");
+    let source = root.path().join("repo");
+    std::fs::create_dir_all(&packaged).unwrap();
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("README.md"), "# repo readme\n").unwrap();
+
+    // Without a packaged README, an unset-override source checkout falls back to the repo README.
+    assert_eq!(
+        resolve_readme_path(&packaged, Some(&source)),
+        source.join("README.md")
+    );
+    // An explicit PI_PACKAGE_DIR passes no fallback and stays scoped to the package dir.
+    assert_eq!(
+        resolve_readme_path(&packaged, None),
+        packaged.join("README.md")
+    );
+    // Once the release payload ships README.md beside the binary, it wins over the fallback.
+    std::fs::write(packaged.join("README.md"), "# packaged readme\n").unwrap();
+    assert_eq!(
+        resolve_readme_path(&packaged, Some(&source)),
+        packaged.join("README.md")
+    );
+}
+
+#[test]
+fn readme_path_names_a_shipped_release_asset() {
+    let path = readme_path();
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("readme_path must end in a file name");
+    assert!(
+        crate::update::install::RELEASE_ASSETS.contains(&file_name),
+        "readme_path target {file_name:?} must be listed in RELEASE_ASSETS"
+    );
+}
+
+#[test]
+fn resolve_bundled_skills_dir_falls_back_to_xdg_data_home() {
+    let dir = tempfile::tempdir().unwrap();
+    // Neither packaged nor source-checkout paths exist.
+    let fake_package = dir.path().join("pkg");
+    let fake_source = dir.path().join("src");
+    // XDG data home with the expected subdirectory.
+    let xdg = dir.path().join("xdg");
+    let skills = xdg.join("prime-agent/skills");
+    std::fs::create_dir_all(&skills).unwrap();
+
+    let result = crate::packages::resolve_bundled_skills_dir(
+        &fake_package,
+        Some(&fake_source),
+        &xdg,
+    );
+    assert_eq!(result, skills);
+}
+
