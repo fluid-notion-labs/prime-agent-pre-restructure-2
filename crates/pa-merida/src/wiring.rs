@@ -87,8 +87,9 @@ async fn connect_with_retries(
     None
 }
 
-/// List the daemon's live sessions, attach to the first one, and return the
-/// client, its event stream, and the session id.
+/// List the daemon's live sessions, attach to the one named by
+/// `PA_MERIDA_SESSION` (else the first), and return the client, its event
+/// stream, and the session id.
 async fn discover_session(
     client: DaemonClient,
     events: UnboundedReceiver<DaemonEvent>,
@@ -100,7 +101,9 @@ async fn discover_session(
             return None;
         }
     };
-    let Some(session) = session_id_from_list(&data) else {
+    let Some(session) =
+        session_id_from_list(&data, std::env::var("PA_MERIDA_SESSION").ok().as_deref())
+    else {
         eprintln!("pa-merida: no live daemon sessions to attach to");
         return None;
     };
@@ -111,18 +114,18 @@ async fn discover_session(
     Some((client, events, session))
 }
 
-/// The first live session id from a `list` response's data.
-fn session_id_from_list(data: &Value) -> Option<String> {
-    data.get("sessions")?
+/// The live session id from a `list` response's data: `preferred` when it is
+/// listed, else the first one.
+fn session_id_from_list(data: &Value, preferred: Option<&str>) -> Option<String> {
+    let mut ids = data
+        .get("sessions")?
         .as_array()?
         .iter()
-        .find_map(|session| {
-            session
-                .get("activeSessionId")
-                .and_then(Value::as_str)
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned)
-        })
+        .filter_map(|session| session.get("activeSessionId").and_then(Value::as_str))
+        .filter(|id| !id.is_empty());
+    let first = ids.next()?;
+    let preferred = preferred.filter(|want| *want == first || ids.any(|id| id == *want));
+    Some(preferred.unwrap_or(first).to_owned())
 }
 
 /// Pump daemon events into transcript updates and composer sends into
@@ -172,8 +175,7 @@ async fn pump(
                             sender.send_prompt(&session, &format!("[devforge] {notice}")).await
                         {
                             eprintln!("pa-merida: devforge notice send failed: {error:#}");
-                            let _ =
-                                ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                            let _ = ui.send(UiUpdate::Error(format!("{error:#}")));
                         }
                     });
                 }
@@ -187,8 +189,7 @@ async fn pump(
                     tokio::spawn(async move {
                         if let Err(error) = sender.send_prompt(&session, &text).await {
                             eprintln!("pa-merida: send failed: {error:#}");
-                            let _ =
-                                ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                            let _ = ui.send(UiUpdate::Error(format!("{error:#}")));
                         }
                     });
                 }
@@ -358,19 +359,34 @@ mod tests {
     #[test]
     fn session_id_from_list_picks_the_first_live_session() {
         assert_eq!(
-            session_id_from_list(&json!({
-                "sessions": [
-                    { "id": "s1", "activeSessionId": "abc" },
-                    { "id": "s2", "activeSessionId": "def" }
-                ]
-            })),
+            session_id_from_list(
+                &json!({
+                    "sessions": [
+                        { "id": "s1", "activeSessionId": "abc" },
+                        { "id": "s2", "activeSessionId": "def" }
+                    ]
+                }),
+                None
+            ),
+            Some("abc".to_owned())
+        );
+        let two = json!({ "sessions": [
+            { "id": "s1", "activeSessionId": "abc" },
+            { "id": "s2", "activeSessionId": "def" }
+        ] });
+        assert_eq!(
+            session_id_from_list(&two, Some("def")),
+            Some("def".to_owned())
+        );
+        assert_eq!(
+            session_id_from_list(&two, Some("nope")),
             Some("abc".to_owned())
         );
         assert_eq!(
-            session_id_from_list(&json!({ "sessions": [{ "id": "s1" }] })),
+            session_id_from_list(&json!({ "sessions": [{ "id": "s1" }] }), None),
             None
         );
-        assert_eq!(session_id_from_list(&json!({})), None);
+        assert_eq!(session_id_from_list(&json!({}), None), None);
     }
 
     #[tokio::test]
@@ -509,15 +525,29 @@ mod tests {
         tokio::spawn(run(socket_path, ui, outbox_rx, seam));
 
         notices.send("build: idle -> compiling".to_owned()).unwrap();
-        let envelope =
-            tokio::time::timeout(Duration::from_secs(2), prompts.recv()).await.unwrap().unwrap();
+        let envelope = tokio::time::timeout(Duration::from_secs(2), prompts.recv())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(
             envelope.pointer("/command/type").and_then(Value::as_str),
-            Some("prompt_and_wait")
+            Some("prompt")
         );
         assert_eq!(
             envelope.pointer("/command/message").and_then(Value::as_str),
             Some("[devforge] build: idle -> compiling")
+        );
+        assert_eq!(
+            envelope
+                .pointer("/command/queueIfBusy")
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            envelope
+                .pointer("/command/streamingBehavior")
+                .and_then(Value::as_str),
+            Some("followUp")
         );
     }
 
@@ -546,6 +576,9 @@ mod tests {
             .await
             .unwrap()
             .expect("directive steers the daemon");
-        assert_eq!(cmd, crate::devforge::DevforgeCmd::StartService("build".into()));
+        assert_eq!(
+            cmd,
+            crate::devforge::DevforgeCmd::StartService("build".into())
+        );
     }
 }

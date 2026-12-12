@@ -10,16 +10,13 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use pa_types::daemon::{
     DaemonCommand, DaemonCommandEnvelope, DaemonCommandFrameType, DaemonProtocolInfo,
-    DaemonResponse, DAEMON_PROTOCOL_NAME, DAEMON_PROTOCOL_VERSION,
+    DaemonResponse, StreamingBehavior, DAEMON_PROTOCOL_NAME, DAEMON_PROTOCOL_VERSION,
 };
 use serde_json::{Map, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, Mutex};
 
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 30_000;
-/// Turn-bounded requests (`prompt_and_wait`): a long turn must not
-/// expire the request early.
-pub const LONG_RUNNING_REQUEST_TIMEOUT_MS: u64 = 600_000;
 const CONNECT_TIMEOUT_MS: u64 = 3_000;
 /// The daemon can take a while to greet when loading a large session.
 const HELLO_TIMEOUT_MS: u64 = 15_000;
@@ -262,16 +259,6 @@ impl DaemonClient {
             .await
     }
 
-    /// A turn-bounded request (`prompt_and_wait`): a long turn cannot
-    /// expire it.
-    pub async fn request_long(&self, command: DaemonCommand) -> Result<DaemonResponse> {
-        self.request_with_timeout(
-            command,
-            Duration::from_millis(LONG_RUNNING_REQUEST_TIMEOUT_MS),
-        )
-        .await
-    }
-
     async fn request_with_timeout(
         &self,
         command: DaemonCommand,
@@ -346,29 +333,38 @@ impl DaemonClient {
             .ok_or_else(|| anyhow!("Daemon list response carried no data."))
     }
 
-    /// Send a user prompt and wait for the turn to end.
-    pub async fn send_prompt(&self, active_session_id: &str, text: &str) -> Result<DaemonResponse> {
-        self.request_long(DaemonCommand::PromptAndWait {
-            id: None,
-            active_session_id: active_session_id.to_owned(),
-            message: text.to_owned(),
-            input: pa_types::daemon::PromptInput {
-                content: None,
-                images: None,
-                streaming_behavior: None,
-                queue_if_busy: None,
-                expand_prompt_templates: None,
-                source: None,
-                agent_message_id: None,
-                custom_message: None,
-                queue_key: None,
-                prefix_messages: None,
-                admission_id: None,
-                rlm_notice_nonce: None,
-            },
-            rest: Map::new(),
-        })
-        .await
+    /// Queue a user prompt on the session (follow-up when it is mid-turn).
+    /// A daemon rejection comes back as an error.
+    pub async fn send_prompt(&self, active_session_id: &str, text: &str) -> Result<()> {
+        let response = self
+            .request(DaemonCommand::Prompt {
+                id: None,
+                active_session_id: active_session_id.to_owned(),
+                message: text.to_owned(),
+                input: pa_types::daemon::PromptInput {
+                    content: None,
+                    images: None,
+                    streaming_behavior: Some(StreamingBehavior::FollowUp),
+                    queue_if_busy: Some(true),
+                    expand_prompt_templates: None,
+                    source: None,
+                    agent_message_id: None,
+                    custom_message: None,
+                    queue_key: None,
+                    prefix_messages: None,
+                    admission_id: None,
+                    rlm_notice_nonce: None,
+                },
+                rest: Map::new(),
+            })
+            .await?;
+        if response.success {
+            Ok(())
+        } else {
+            Err(anyhow!(response.error.unwrap_or_else(|| {
+                "The daemon rejected the prompt.".to_owned()
+            })))
+        }
     }
 }
 
@@ -421,10 +417,13 @@ pub(crate) mod fake_daemon {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned();
+                let rejected = envelope.pointer("/command/message").and_then(Value::as_str)
+                    == Some("reject me");
                 let reply = serde_json::json!({
                     "id": id,
                     "command": command,
-                    "success": true,
+                    "success": !rejected,
+                    "error": rejected.then_some("Agent is already processing."),
                     "data": { "echoed": command }
                 });
                 let _ = write_half
@@ -468,6 +467,16 @@ mod tests {
             .unwrap();
         assert!(response.success);
         assert_eq!(response.data.unwrap()["echoed"], "list");
+    }
+
+    #[tokio::test]
+    async fn send_prompt_surfaces_a_daemon_rejection() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket_path = serve(dir.path(), vec![]).await;
+        let (client, _events) = DaemonClient::connect(&socket_path).await.unwrap();
+        client.send_prompt("abc", "hello").await.unwrap();
+        let error = client.send_prompt("abc", "reject me").await.unwrap_err();
+        assert_eq!(error.to_string(), "Agent is already processing.");
     }
 
     #[tokio::test]

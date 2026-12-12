@@ -57,6 +57,7 @@ pub struct AppState {
     status: ConnectionStatus,
     socket_path: String,
     transcript: Vec<TranscriptRow>,
+    last_error: Option<String>,
 }
 
 impl AppState {
@@ -67,6 +68,7 @@ impl AppState {
             status: ConnectionStatus::Disconnected,
             socket_path: socket_path.into(),
             transcript: Vec::new(),
+            last_error: None,
         }
     }
 
@@ -85,6 +87,12 @@ impl AppState {
     #[must_use]
     pub fn socket_path(&self) -> &str {
         &self.socket_path
+    }
+
+    /// The latest send failure, shown in the status bar until the transcript moves.
+    #[must_use]
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
     }
 
     /// Transcript rows, oldest first.
@@ -111,7 +119,12 @@ impl AppState {
                 notify();
             }
             UiUpdate::Rows(rows) => {
+                self.last_error = None;
                 self.replace_rows(rows);
+                notify();
+            }
+            UiUpdate::Error(message) => {
+                self.last_error = Some(message);
                 notify();
             }
         }
@@ -125,6 +138,8 @@ pub enum UiUpdate {
     Status(ConnectionStatus),
     /// The full demuxed transcript, oldest first.
     Rows(Vec<TranscriptRow>),
+    /// A prompt the daemon rejected or could not be sent; the connection is fine.
+    Error(String),
 }
 
 #[cfg(test)]
