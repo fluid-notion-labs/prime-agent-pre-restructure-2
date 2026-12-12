@@ -13,8 +13,6 @@ members = [
     "crates/pa-cli",
     "crates/pa-perf",
     "crates/pa-merida",
-    "crates/chronicle-tree",
-    "crates/devforge/crates/devforge-core",
 ]
 
 # Crossterm 0.28.1's kitty support check holds the process-wide event reader
@@ -84,8 +82,8 @@ pa-types = { path = "crates/pa-types" }
 pa-ai = { path = "crates/pa-ai" }
 pa-agent = { path = "crates/pa-agent" }
 pa-daemon = { path = "crates/pa-daemon" }
-chronicle-tree = { path = "crates/chronicle-tree" }
-devforge-core = { path = "crates/devforge/crates/devforge-core" }
+chronicle-tree = { git = "ssh://git@github.com/fluid-notion-labs/chronicle-tree.git", rev = "f9719a660912f01f7f260786bb60ff4ff8c69373" }
+devforge-core = { git = "ssh://git@github.com/fluid-notion-labs/devforge.git", rev = "f6f79e5248c17b8d125f63f45eeafd5318d07ea7" }
 rusqlite = { version = "0.43", features = ["bundled"] }
 tokio-rusqlite = { version = "0.10" }
 rusqlite_migration = { version = "2" }
