@@ -83,7 +83,7 @@ pa-ai = { path = "crates/pa-ai" }
 pa-agent = { path = "crates/pa-agent" }
 pa-daemon = { path = "crates/pa-daemon" }
 chronicle-tree = { git = "ssh://git@github.com/fluid-notion-labs/chronicle-tree.git", rev = "f9719a660912f01f7f260786bb60ff4ff8c69373" }
-devforge-core = { git = "ssh://git@github.com/fluid-notion-labs/devforge.git", rev = "f6f79e5248c17b8d125f63f45eeafd5318d07ea7" }
+devforge-core = { git = "ssh://git@github.com/fluid-notion-labs/devforge.git", rev = "06cb18c439c1a50494c7a054454f3f1cb208577a" }
 rusqlite = { version = "0.43", features = ["bundled"] }
 tokio-rusqlite = { version = "0.10" }
 rusqlite_migration = { version = "2" }
