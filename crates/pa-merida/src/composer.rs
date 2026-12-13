@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{
     div, px, rgb, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Font, KeyDownEvent,
-    Render, StyledText, TextRun, Window,
+    MouseButton, MouseDownEvent, Render, StyledText, TextRun, Window,
 };
 
 use crate::app_state::{AppMode, AppState, MessageSink, TranscriptRow};
@@ -19,6 +19,7 @@ const PLACEHOLDER: u32 = 0x6a_6a_75;
 const CARET_BG: u32 = 0xd8_d8_df;
 const CARET_FG: u32 = 0x10_10_14;
 const SEL_BG: u32 = 0x2a_4a_6a;
+const FOCUS_RING: u32 = 0x3a_6a_a0;
 
 /// Bottom message box: edits its own draft model and sends on Enter.
 pub struct Composer {
@@ -348,6 +349,7 @@ impl Focusable for Composer {
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let empty = self.draft.is_empty();
+        let focused = self.focus_handle.is_focused(window);
         let font = window.text_style().font();
         let lines: Vec<String> = self.draft.text().split('\n').map(str::to_owned).collect();
         let mut offsets = Vec::with_capacity(lines.len());
@@ -363,6 +365,14 @@ impl Render for Composer {
                 .key_context("Composer")
                 .track_focus(&self.focus_handle)
                 .on_key_down(cx.listener(Self::on_key_down))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _event: &MouseDownEvent, window, cx| {
+                        window.focus(&this.focus_handle, cx);
+                        cx.notify();
+                    }),
+                )
+                .cursor_text()
                 .min_h(px(40.0))
                 .w_full()
                 .flex()
@@ -374,10 +384,34 @@ impl Render for Composer {
                 .bg(rgb(FIELD_BG))
                 .text_size(px(13.0))
                 .text_color(rgb(TEXT))
-                .when(empty, |field| {
+                .when(focused, |field| {
+                    field.border_1().border_color(rgb(FOCUS_RING))
+                })
+                .when(empty && !focused, |field| {
                     field
                         .text_color(rgb(PLACEHOLDER))
                         .child("Message prime-agent…")
+                })
+                .when(empty && focused, |field| {
+                    field.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .child(
+                                div()
+                                    .w(px(2.0))
+                                    .h(px(16.0))
+                                    .rounded(px(1.0))
+                                    .bg(rgb(CARET_BG)),
+                            )
+                            .child(
+                                div()
+                                    .ml(px(4.0))
+                                    .text_color(rgb(PLACEHOLDER))
+                                    .child("Message prime-agent…"),
+                            ),
+                    )
                 })
                 .when(!empty, |field| {
                     field.children(

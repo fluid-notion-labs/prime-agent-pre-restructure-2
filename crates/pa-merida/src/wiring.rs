@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
+use tracing::debug;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::app_state::{ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
@@ -190,7 +191,7 @@ async fn pump(
                             sender.send_prompt(&session, &format!("[devforge] {notice}")).await
                         {
                             eprintln!("pa-merida: devforge notice send failed: {error:#}");
-                            let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                            let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
                         }
                     });
                 }
@@ -198,13 +199,14 @@ async fn pump(
             text = outbox.recv() => match text {
                 None => return,
                 Some(text) => {
+                    debug!(session = %session, chars = text.len(), "composer send");
                     let sender = client.clone();
                     let session = session.clone();
                     let ui = ui.clone();
                     tokio::spawn(async move {
                         if let Err(error) = sender.send_prompt(&session, &text).await {
                             eprintln!("pa-merida: send failed: {error:#}");
-                            let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
+                            let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
                         }
                     });
                 }

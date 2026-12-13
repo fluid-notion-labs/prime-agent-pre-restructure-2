@@ -13,6 +13,7 @@ pa-daemon = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
+tracing = { workspace = true }
 # gpui-unofficial fork (same rev as pa-gpui-good)
 gpui = { package = "gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb", features = ["wgpu"] }
 gpui_platform = { package = "gpui-platform-gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }

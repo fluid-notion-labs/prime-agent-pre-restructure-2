@@ -227,6 +227,12 @@ impl DaemonClient {
                 protocol.name
             ));
         }
+        if protocol.version != DAEMON_PROTOCOL_VERSION {
+            eprintln!(
+                "pa-merida: daemon protocol version mismatch: got {} expected {DAEMON_PROTOCOL_VERSION}; sends may fail silently",
+                protocol.version
+            );
+        }
 
         Ok((
             Self {

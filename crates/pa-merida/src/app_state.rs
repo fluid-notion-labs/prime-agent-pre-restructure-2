@@ -218,6 +218,8 @@ pub struct AppState {
     picker_query: String,
     /// Index into the filtered variant list; clamped on mutation.
     picker_selected: usize,
+    /// Last send error from the wiring task; shown in the status bar.
+    send_error: Option<String>,
 }
 
 impl AppState {
@@ -235,6 +237,7 @@ impl AppState {
             view_filter: ViewFilter::default(),
             picker_query: String::new(),
             picker_selected: 0,
+            send_error: None,
         }
     }
 
@@ -460,7 +463,17 @@ impl AppState {
                     notify();
                 }
             }
+            UiUpdate::Error(msg) => {
+                self.send_error = Some(msg);
+                notify();
+            }
         }
+    }
+
+    /// Last send error, if any.
+    #[must_use]
+    pub fn send_error(&self) -> Option<&str> {
+        self.send_error.as_deref()
     }
 }
 
@@ -473,6 +486,8 @@ pub enum UiUpdate {
     Tasks(Vec<TaskItem>),
     /// The wiring has attached to a session; initial data is loaded.
     Ready,
+    /// A send attempt failed; show without disconnecting.
+    Error(String),
 }
 
 #[cfg(test)]
