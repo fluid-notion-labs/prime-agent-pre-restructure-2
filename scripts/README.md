@@ -4,24 +4,35 @@ This directory contains installation scripts for prime-agent.
 
 ## Files
 
-- `install-dev.sh` - Build and install (always overwrites) to `~/.local/bin/`
-- `INSTALL.md` - Installation documentation
-- `README.md` - This file
+- `install-dev.sh` — Install (and optionally build) to `~/.local/bin`
+- `INSTALL.md` — Full installation documentation
+- `README.md` — This file
 
 ## Usage
 
-1. Build: `cargo build --release`
-2. Install: `./install-dev.sh` (always overwrites previous installation)
+```bash
+# Install from pre-built target/release:
+./install-dev.sh
+
+# Build first, then install:
+./install-dev.sh --build
+
+# Preview without changing anything:
+./install-dev.sh --dry-run
+
+# Override install dir and backup root:
+BIN_DIR=/tmp/test PA_RELEASES_DIR=/tmp/releases ./install-dev.sh --dry-run --force
+```
 
 ## Installed Binaries
 
-- `~/.local/bin/prime-agent` - main CLI
-- `~/.local/bin/pa-daemon` - daemon binary (if available)
-- `~/.local/bin/prime-agent-runtime/` - runtime directory
+- `prime-agent` — main CLI (required; fails if missing from release dir)
+- `pa-daemon` — daemon binary (skipped with message if not built)
+- `pa-merida` — merida binary (skipped with message if not built)
+- `prime-agent-runtime/` — runtime directory
 
-## Requirements
+## Release Archives
 
-- Cargo installed
-- Rust toolchain installed
-- Build artifacts in `target/release/`
-- Runtime at repo root `prime-agent-runtime/`
+Each install copies the three binaries to `$PA_RELEASES_DIR/<timestamp>/` and
+updates `$PA_RELEASES_DIR/LATEST` as a symlink. Old binaries go to
+`$PA_RELEASES_DIR/old/<timestamp>/` before they are overwritten.

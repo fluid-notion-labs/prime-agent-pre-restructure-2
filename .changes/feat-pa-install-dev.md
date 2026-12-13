@@ -1,0 +1,1 @@
+- `install-dev.sh` now installs from pre-built binaries by default (`--build` to build first), backs up old binaries, refuses to run with a live daemon, adds `pa-merida`, archives releases with a `LATEST` symlink, and supports `--dry-run`, `BIN_DIR`, `PA_RELEASES_DIR`, and `CARGO_TARGET_DIR` overrides.

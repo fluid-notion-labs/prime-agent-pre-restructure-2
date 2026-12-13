@@ -1,52 +1,51 @@
-# Prime Agent Installation from Buildbot
+# Prime Agent Installation from Local Build
 
 ## Quick Install
 
 ```bash
-./install-dev.sh
+./scripts/install-dev.sh
 ```
 
-This installs prime-agent v0.10.7 to `~/.local/bin`.
+Installs from `target/release` to `~/.local/bin`.
 
 ## What It Does
 
-1. Copies the prime-agent binary from buildbot
-2. Copies the prime-agent-runtime directory
-3. Makes binary executable
+1. Checks for a live daemon/session (refuses unless `--force`).
+2. Backs up existing binaries to `$PA_RELEASES_DIR/old/<timestamp>/`.
+3. Installs `prime-agent`, `pa-daemon`, and `pa-merida` (skips missing optional binaries).
+4. Copies `prime-agent-runtime/` to `~/.local/bin/prime-agent-runtime/`.
+5. Archives binaries to `$PA_RELEASES_DIR/<timestamp>/` and updates a `LATEST` symlink.
+6. Prints version and size for each installed binary.
+
+## Options
+
+| Flag / Env | Meaning |
+|---|---|
+| `--build` | Run `cargo build --release --locked` first |
+| `--force` | Skip live-daemon guard |
+| `--dry-run` | Print actions; change nothing |
+| `BIN_DIR` | Install destination (default: `~/.local/bin`) |
+| `CARGO_TARGET_DIR` | Cargo target dir (default: `$REPO/target`) |
+| `PA_RELEASES_DIR` | Backup/archive root (default: `/mnt/sdb1/releases/prime-agent`) |
 
 ## Prerequisites
 
-- SSH access to buildbot server (192.168.1.172)
-- rsync installed
-- Write access to ~/.local/bin
+- `cargo` installed (only needed with `--build`)
+- Build artifacts already in `target/release/` or `CARGO_TARGET_DIR/release/`
+- Write access to `~/.local/bin`
 
-## Manual Install
-
-If script fails, run these manually:
+## Manual Steps
 
 ```bash
-# Create local bin directory
-mkdir -p ~/.local/bin
-
-# Copy binary
-rsync -av nick@192.168.1.172:~/Projects/buildbot/prime-agent/target/release/prime-agent ~/.local/bin/prime-agent
-
-# Copy runtime directory
-rsync -av nick@192.168.1.172:~/Projects/buildbot/prime-agent/target/release/prime-agent-runtime/ ~/.local/bin/prime-agent-runtime/
-
-# Make executable
-chmod +x ~/.local/bin/prime-agent
-
-# Verify
-prime-agent --version
+cargo build --release --locked
+BIN_DIR=~/.local/bin ./scripts/install-dev.sh
 ```
 
 ## Troubleshooting
 
-If kernel fails to start, check:
-- Runtime directory exists: `ls ~/.local/bin/prime-agent-runtime/`
-- Binary is executable: `ls -la ~/.local/bin/prime-agent`
+If the script refuses because a daemon or session is live:
 
-## Updating
-
-Re-run `./install-dev.sh` after new build completes.
+1. `prime-agent daemon stop`
+2. Re-run the script (or add `--force`)
+3. `rm -rf ~/.prime/agent/kernel-venv`
+4. `prime-agent daemon start`
