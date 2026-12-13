@@ -17,6 +17,12 @@ This directory contains installation scripts for prime-agent.
 # Build first, then install:
 ./install-dev.sh --build
 
+# Install from a release channel (verifies sha256):
+./install-dev.sh --channel next-release --force
+
+# Promote a dated build to the release channel:
+./install-dev.sh --promote 20261214-033534
+
 # Preview without changing anything:
 ./install-dev.sh --dry-run
 
@@ -26,13 +32,23 @@ BIN_DIR=/tmp/test PA_RELEASES_DIR=/tmp/releases ./install-dev.sh --dry-run --for
 
 ## Installed Binaries
 
-- `prime-agent` — main CLI (required; fails if missing from release dir)
-- `pa-daemon` — daemon binary (skipped with message if not built)
-- `pa-merida` — merida binary (skipped with message if not built)
-- `prime-agent-runtime/` — runtime directory
+- `prime-agent` — main CLI
+- `pa-daemon` — daemon binary
+- `pa-merida` — merida binary
+- `prime-agent-runtime/` — runtime directory (local build only)
+
+## Release Channels
+
+Channels are symlinks under `$PA_RELEASES_DIR` (default `/mnt/sdb1/releases/prime-agent`):
+
+- `next-release` → latest all-features build
+- `release` → last promoted build
+
+Each channel directory contains `prime-agent`, `pa-daemon`, `pa-merida`, and `BUILD.txt`
+(sha256 checksums). The script verifies checksums before installing.
 
 ## Release Archives
 
-Each install copies the three binaries to `$PA_RELEASES_DIR/<timestamp>/` and
-updates `$PA_RELEASES_DIR/LATEST` as a symlink. Old binaries go to
-`$PA_RELEASES_DIR/old/<timestamp>/` before they are overwritten.
+Local-build installs copy the three binaries to `$PA_RELEASES_DIR/<timestamp>/` and
+update `$PA_RELEASES_DIR/LATEST`. Channel installs skip this (the archive already exists).
+Old binaries go to `$PA_RELEASES_DIR/old/<timestamp>/` before they are overwritten.
