@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::app_state::{AppMode, AppState, MessageSink, TranscriptRow};
+use crate::settings_menu::SettingsMenu;
 use crate::keymap::{lookup, Action, KeyTier};
 use crate::editing::{line_spans, Draft, Span, SpanKind};
 
@@ -29,6 +30,8 @@ pub struct Composer {
     sink: Box<dyn MessageSink>,
     draft: Draft,
     focus_handle: FocusHandle,
+    /// Settings menu entity; ctrl-, toggles it and transfers keyboard focus.
+    settings: Entity<SettingsMenu>,
 }
 
 impl Composer {
@@ -36,6 +39,7 @@ impl Composer {
     pub fn new(
         state: Entity<AppState>,
         sink: Box<dyn MessageSink>,
+        settings: Entity<SettingsMenu>,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
@@ -43,6 +47,7 @@ impl Composer {
             sink,
             draft: Draft::default(),
             focus_handle: cx.focus_handle(),
+            settings,
         }
     }
 
@@ -78,7 +83,7 @@ impl Composer {
         cx.notify();
     }
 
-    fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
         let modifiers = &keystroke.modifiers;
@@ -160,6 +165,19 @@ impl Composer {
                 }
             }
             // ── normal chat key routing ───────────────────────────────────────────
+            // gap-5: ctrl-, opens/closes the settings menu (Other tier; standard shortcut)
+            "," if ctrl => {
+                let was_open = self.settings.read(cx).is_open();
+                let settings_focus = self.settings.read(cx).menu_focus();
+                self.settings.update(cx, |s, cx| {
+                    s.toggle_open_state();
+                    cx.notify();
+                });
+                if !was_open {
+                    window.focus(&settings_focus, cx);
+                }
+                cx.notify();
+            }
             "enter" if !modifiers.modified() => {
                 self.send(cx);
             }

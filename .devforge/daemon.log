@@ -2,3 +2,7 @@
 [2m2026-12-13T02:36:26.907720Z[0m [32m INFO[0m [2mdevforge_core::server[0m[2m:[0m engine open [3mroot[0m[2m=[0m/mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/pa-stack [3mname[0m[2m=[0mpa-stack
 devforge: IPC socket at /mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/pa-stack/.devforge/socket
 [2m2026-12-13T02:36:26.907993Z[0m [32m INFO[0m [2mdevforge_core::server[0m[2m:[0m IPC listening [3msocket[0m[2m=[0m/mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/pa-stack/.devforge/socket
+2026-12-13T07:57:51.312899Z  INFO devforge_core::store: store opened (WAL, migrations current) path=/mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/merida-a11y-pass/.devforge/state.sqlite3
+2026-12-13T07:57:51.312946Z  INFO devforge_core::server: engine open root=/mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/merida-a11y-pass name=merida-a11y-pass
+devforge: IPC socket at /mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/merida-a11y-pass/.devforge/socket
+2026-12-13T07:57:51.313206Z  INFO devforge_core::server: IPC listening socket=/mnt/sdb1/projects/nursery/prime-agent/.jj/workspaces/merida-a11y-pass/.devforge/socket

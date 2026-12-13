@@ -48,6 +48,8 @@ pub enum Action {
     ToggleExpand,
     /// Send the composer draft.
     Send,
+    /// Open or close the settings menu.
+    ToggleSettings,
 }
 
 /// The full binding table.  Every inner-circle key MUST appear before any
@@ -110,6 +112,16 @@ pub const BINDINGS: &[Binding] = &[
         alt: false,
         key: "enter",
         action: Action::ToggleExpand,
+        tier: KeyTier::Other,
+    },
+    // ── gap-5: settings menu (ctrl-,) ─────────────────────────────────────
+    // Not in the KEYBINDINGS-REQS.md keymap v1; ctrl-comma is the standard
+    // settings shortcut (VSCode, Chrome) and does not clash with any tier.
+    Binding {
+        ctrl: true,
+        alt: false,
+        key: ",",
+        action: Action::ToggleSettings,
         tier: KeyTier::Other,
     },
 ];
