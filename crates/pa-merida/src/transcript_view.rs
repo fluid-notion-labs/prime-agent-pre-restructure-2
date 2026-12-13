@@ -2,7 +2,9 @@
 //! Rows are filtered by the active [`ViewFilter`] before rendering.
 
 use gpui::prelude::*;
-use gpui::{div, px, relative, rgb, AnyElement, Context, Entity, Render, Role, ScrollHandle, Window};
+use gpui::{
+    div, px, relative, rgb, AnyElement, Context, Entity, Render, Role, ScrollHandle, Window,
+};
 
 use crate::app_state::{AppState, TranscriptRow, ViewFilter};
 

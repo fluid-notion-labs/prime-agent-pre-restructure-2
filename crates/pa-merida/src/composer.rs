@@ -9,9 +9,9 @@ use gpui::{
 };
 
 use crate::app_state::{AppMode, AppState, MessageSink, TranscriptRow};
-use crate::settings_menu::SettingsMenu;
-use crate::keymap::{lookup, Action, KeyTier};
 use crate::editing::{line_spans, Draft, Span, SpanKind};
+use crate::keymap::{lookup, Action, KeyTier};
+use crate::settings_menu::SettingsMenu;
 
 /// Palette: dark surfaces, dim placeholder, selection and caret accents.
 const BG: u32 = 0x16_16_1b;
@@ -97,7 +97,8 @@ impl Composer {
             _ if {
                 let b = lookup(ctrl, alt, key);
                 b.map(|b| b.tier == KeyTier::InnerCircle).unwrap_or(false)
-            } => {
+            } =>
+            {
                 if let Some(b) = lookup(ctrl, alt, key) {
                     match b.action {
                         Action::ToggleTasklist => {

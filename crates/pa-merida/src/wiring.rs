@@ -7,13 +7,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
-use tracing::debug;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tracing::debug;
 
 use crate::app_state::{ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
-use crate::task_item::TaskItem;
 use crate::daemon_client::{DaemonClient, DaemonEvent};
 use crate::devforge::{parse_directive, DevforgeCmd, DevforgeSeam};
+use crate::task_item::TaskItem;
 use crate::transcript::TranscriptModel;
 
 /// Connect attempts before giving up (1s then 2s between attempts).

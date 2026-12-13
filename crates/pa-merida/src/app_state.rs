@@ -5,8 +5,8 @@
 //! fields through [`AppState::apply_update`] and the [`MessageSink`] seam;
 //! the composer draft lives in the composer's own editing model.
 
-use gpui::ScrollHandle;
 use crate::task_item::TaskItem;
+use gpui::ScrollHandle;
 
 /// Wire status of the daemon connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,7 +114,10 @@ impl ViewFilter {
     pub fn matches(self, row: &TranscriptRow) -> bool {
         match self {
             Self::All | Self::Protocol => true,
-            Self::Chat => matches!(row, TranscriptRow::User { .. } | TranscriptRow::Assistant { .. }),
+            Self::Chat => matches!(
+                row,
+                TranscriptRow::User { .. } | TranscriptRow::Assistant { .. }
+            ),
             Self::UserOnly => matches!(row, TranscriptRow::User { .. }),
             Self::AssistantOnly => matches!(row, TranscriptRow::Assistant { .. }),
             Self::Thinking => false, // thinking stripped in wiring; no rows today
@@ -423,8 +426,7 @@ impl AppState {
                 if q.is_empty() {
                     return true;
                 }
-                f.label().to_lowercase().contains(&q)
-                    || f.group().to_lowercase().contains(&q)
+                f.label().to_lowercase().contains(&q) || f.group().to_lowercase().contains(&q)
             })
             .collect()
     }
@@ -578,7 +580,11 @@ mod tests {
         let mut changed = false;
         state.apply_update(UiUpdate::Ready, &mut || changed = true);
         assert!(changed, "notify called when queued mode applied");
-        assert_eq!(state.mode(), AppMode::Tasklist, "queued mode applied on ready");
+        assert_eq!(
+            state.mode(),
+            AppMode::Tasklist,
+            "queued mode applied on ready"
+        );
         assert!(state.loading_hint().is_none(), "hint cleared after ready");
     }
 
@@ -588,8 +594,8 @@ mod tests {
         // Mash both toggles: second press back to Chat wins.
         state.toggle_tasklist(); // queue: Tasklist
         state.toggle_tasklist(); // queue: Tasklist (no-op toggle of same key)
-        // Actually toggles queue each time since it's always enqueue(Tasklist).
-        // Verify the queue holds exactly Tasklist.
+                                 // Actually toggles queue each time since it's always enqueue(Tasklist).
+                                 // Verify the queue holds exactly Tasklist.
         assert_eq!(state.early_queue.queued, Some(AppMode::Tasklist));
     }
 

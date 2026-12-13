@@ -85,7 +85,9 @@ impl Render for ViewPicker {
                 .bg(rgb(if is_sel { SEL_BG } else { CARD_BG }))
                 // Non-colour-only focus indicator: 2 px left accent stripe when selected.
                 .when(is_sel, |r| r.border_l_2().border_color(rgb(ACTIVE_MARK)))
-                .when(!is_sel, |r| r.border_l_2().border_color(rgb(0x00_00_00_u32)))
+                .when(!is_sel, |r| {
+                    r.border_l_2().border_color(rgb(0x00_00_00_u32))
+                })
                 .aria_label(aria)
                 // Group badge
                 .child(
@@ -201,11 +203,7 @@ impl Render for ViewPicker {
 }
 
 /// Compute the view window start and the visible slice.
-fn visible_window(
-    filtered: &[ViewFilter],
-    selected: usize,
-    max: usize,
-) -> (usize, &[ViewFilter]) {
+fn visible_window(filtered: &[ViewFilter], selected: usize, max: usize) -> (usize, &[ViewFilter]) {
     if filtered.is_empty() {
         return (0, &[]);
     }

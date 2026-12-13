@@ -1,7 +1,10 @@
 //! Top-right hamburger button with a small inert dropdown.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, App, ClickEvent, Context, FocusHandle, Focusable, KeyDownEvent, Render, Role, Stateful, Window};
+use gpui::{
+    div, px, rgb, App, ClickEvent, Context, FocusHandle, Focusable, KeyDownEvent, Render, Role,
+    Stateful, Window,
+};
 
 /// Palette: dark surfaces and menu items.
 const BG: u32 = 0x1e_1e_24;
@@ -98,7 +101,11 @@ impl SettingsMenu {
             .text_size(px(12.0))
             .text_color(rgb(TEXT))
             .cursor_pointer()
-            .when(kb_sel, |d| d.border_l_2().border_color(rgb(FOCUS_RING)).bg(rgb(ROW_SEL)))
+            .when(kb_sel, |d| {
+                d.border_l_2()
+                    .border_color(rgb(FOCUS_RING))
+                    .bg(rgb(ROW_SEL))
+            })
             .when(!kb_sel, |d| d.border_l_2().border_color(rgb(0_u32)))
             .hover(|style| style.bg(rgb(ITEM_HOVER)))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -136,7 +143,11 @@ impl Render for SettingsMenu {
                 div()
                     .id("menu-button")
                     .role(Role::Button)
-                    .aria_label(if self.open { "Settings menu, open" } else { "Settings menu" })
+                    .aria_label(if self.open {
+                        "Settings menu, open"
+                    } else {
+                        "Settings menu"
+                    })
                     .tab_stop(true)
                     .h(px(28.0))
                     .px_3()
@@ -170,9 +181,10 @@ impl Render for SettingsMenu {
                         .py_1()
                         .shadow_lg()
                         .children(
-                            ITEMS.iter().enumerate().map(|(i, &label)| {
-                                Self::item(label, i == selected, cx)
-                            }),
+                            ITEMS
+                                .iter()
+                                .enumerate()
+                                .map(|(i, &label)| Self::item(label, i == selected, cx)),
                         ),
                 )
             })

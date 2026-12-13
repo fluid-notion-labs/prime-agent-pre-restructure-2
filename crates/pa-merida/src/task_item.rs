@@ -90,18 +90,12 @@ impl TaskItem {
             .and_then(Value::as_str)
             .map(TaskStatus::from_str)
             .unwrap_or(TaskStatus::Unknown);
-        let duration_ms = v
-            .get("durationMs")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
+        let duration_ms = v.get("durationMs").and_then(Value::as_u64).unwrap_or(0);
         let answer_preview = v
             .get("answerPreview")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let error = v
-            .get("error")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
+        let error = v.get("error").and_then(Value::as_str).map(str::to_owned);
         let parent_id = v
             .get("parentId")
             .and_then(Value::as_str)

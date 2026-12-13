@@ -185,24 +185,16 @@ impl TasksPanel {
                 .bg(rgb(row_bg))
                 // Non-colour-only focus indicator: 2 px left accent stripe when selected.
                 .when(is_selected, |r| r.border_l_2().border_color(rgb(ACCENT)))
-                .when(!is_selected, |r| r.border_l_2().border_color(rgb(0x00_00_00_u32)))
+                .when(!is_selected, |r| {
+                    r.border_l_2().border_color(rgb(0x00_00_00_u32))
+                })
                 .child(
                     div()
                         .text_color(rgb(glyph_color))
                         .child(SharedString::from(glyph)),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(rgb(TEXT))
-                        .child(name),
-                )
-                .child(
-                    div()
-                        .text_color(rgb(TEXT_DIM))
-                        .child(duration),
-                );
+                .child(div().flex_1().min_w_0().text_color(rgb(TEXT)).child(name))
+                .child(div().text_color(rgb(TEXT_DIM)).child(duration));
             rows = rows.child(row);
         }
         rows
@@ -241,12 +233,7 @@ impl TasksPanel {
         let status: SharedString = status_text.into();
 
         let mut d = detail
-            .child(
-                div()
-                    .mb(px(12.0))
-                    .text_color(rgb(TEXT))
-                    .child(name),
-            )
+            .child(div().mb(px(12.0)).text_color(rgb(TEXT)).child(name))
             .child(
                 div()
                     .flex()
@@ -255,23 +242,13 @@ impl TasksPanel {
                     .child(div().text_color(rgb(status_color_val)).child(status))
                     .child(div().text_color(rgb(TEXT_DIM)).child(duration)),
             )
-            .child(
-                div()
-                    .text_color(rgb(MUTED))
-                    .mb(px(16.0))
-                    .child(id),
-            );
+            .child(div().text_color(rgb(MUTED)).mb(px(16.0)).child(id));
 
         if let Some(preview) = &task.answer_preview {
             let preview: SharedString = preview.clone().into();
             d = d
                 .child(div().text_color(rgb(TEXT_DIM)).mb(px(4.0)).child("answer"))
-                .child(
-                    div()
-                        .text_color(rgb(TEXT))
-                        .mb(px(12.0))
-                        .child(preview),
-                );
+                .child(div().text_color(rgb(TEXT)).mb(px(12.0)).child(preview));
         }
 
         if let Some(error) = &task.error {
@@ -284,7 +261,13 @@ impl TasksPanel {
         if let Some(parent_id) = &task.parent_id {
             let parent_id: SharedString = parent_id.clone().into();
             d = d
-                .child(div().text_color(rgb(TEXT_DIM)).mt(px(12.0)).mb(px(4.0)).child("parent"))
+                .child(
+                    div()
+                        .text_color(rgb(TEXT_DIM))
+                        .mt(px(12.0))
+                        .mb(px(4.0))
+                        .child("parent"),
+                )
                 .child(div().text_color(rgb(MUTED)).child(parent_id));
         }
 
@@ -306,12 +289,7 @@ impl Render for TasksPanel {
             .flex()
             .bg(rgb(BG))
             .child(self.render_tree(cx))
-            .child(
-                div()
-                    .w(px(1.0))
-                    .h_full()
-                    .bg(rgb(0x26_26_2e)),
-            )
+            .child(div().w(px(1.0)).h_full().bg(rgb(0x26_26_2e)))
             .child(self.render_detail(cx))
     }
 }

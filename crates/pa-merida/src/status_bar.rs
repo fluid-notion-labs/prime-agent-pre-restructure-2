@@ -81,9 +81,7 @@ impl Render for StatusBar {
                     .gap_2()
                     .text_color(rgb(RED))
                     .child(err),
-                None => div()
-                    .truncate()
-                    .child(format!("socket: {socket_path}")),
+                None => div().truncate().child(format!("socket: {socket_path}")),
             })
     }
 }

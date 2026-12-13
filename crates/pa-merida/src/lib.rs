@@ -5,17 +5,19 @@
 
 pub mod app_state;
 pub mod composer;
-pub mod keymap;
-pub mod task_item;
-pub mod tasks_panel;
 pub mod daemon_client;
+#[cfg(debug_assertions)]
+pub mod dev_relay;
 pub mod devforge;
 pub mod devforge_panel;
 pub mod editing;
+pub mod keymap;
 pub mod project_tree;
 pub mod settings_menu;
 pub mod sidebar;
 pub mod status_bar;
+pub mod task_item;
+pub mod tasks_panel;
 pub mod transcript;
 pub mod transcript_view;
 pub mod view_picker;
