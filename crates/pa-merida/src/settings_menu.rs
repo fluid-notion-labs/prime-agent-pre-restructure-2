@@ -1,13 +1,14 @@
 //! Top-right hamburger button with a small inert dropdown.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, ClickEvent, Context, Render, Role, Stateful, Window};
+use gpui::{div, px, rgb, App, ClickEvent, Context, FocusHandle, Focusable, Render, Role, Stateful, Window};
 
 /// Palette: dark surfaces and menu items.
 const BG: u32 = 0x1e_1e_24;
 const ITEM_HOVER: u32 = 0x2a_2a_33;
 const TEXT: u32 = 0xd8_d8_df;
 const ICON: u32 = 0x9a_9a_a5;
+const FOCUS_RING: u32 = 0x3a_6a_a0;
 
 /// Menu entries, inert for now — real actions land with the daemon client.
 const ITEMS: [&str; 3] = ["Settings", "Model", "About"];
@@ -15,13 +16,14 @@ const ITEMS: [&str; 3] = ["Settings", "Model", "About"];
 /// Hamburger button opening a small dropdown with inert items.
 pub struct SettingsMenu {
     open: bool,
+    focus_handle: FocusHandle,
 }
 
 impl SettingsMenu {
     /// New menu, closed.
     #[must_use]
-    pub fn new() -> Self {
-        Self { open: false }
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self { open: false, focus_handle: cx.focus_handle() }
     }
 
     /// One inert dropdown row; clicking only closes the menu.
@@ -53,9 +55,9 @@ impl SettingsMenu {
     }
 }
 
-impl Default for SettingsMenu {
-    fn default() -> Self {
-        Self::new()
+impl Focusable for SettingsMenu {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
     }
 }
 
@@ -68,12 +70,17 @@ impl Render for SettingsMenu {
                     .id("menu-button")
                     .role(Role::Button)
                     .aria_label(if self.open { "Settings menu, open" } else { "Settings menu" })
+                    .track_focus(&self.focus_handle)
+                    .tab_stop(true)
                     .h(px(28.0))
                     .px_3()
                     .flex()
                     .items_center()
                     .cursor_pointer()
                     .hover(|style| style.bg(rgb(BG)))
+                    .focus_visible(|style| style.border_color(rgb(FOCUS_RING)))
+                    .border_1()
+                    .border_color(rgb(0))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.open = !this.open;
                         cx.notify();

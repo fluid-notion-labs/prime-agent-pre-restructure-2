@@ -183,6 +183,9 @@ impl TasksPanel {
                 .px(indent)
                 .py(px(5.0))
                 .bg(rgb(row_bg))
+                // Non-colour-only focus indicator: 2 px left accent stripe when selected.
+                .when(is_selected, |r| r.border_l_2().border_color(rgb(ACCENT)))
+                .when(!is_selected, |r| r.border_l_2().border_color(rgb(0x00_00_00_u32)))
                 .child(
                     div()
                         .text_color(rgb(glyph_color))

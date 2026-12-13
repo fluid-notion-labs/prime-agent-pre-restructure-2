@@ -201,7 +201,7 @@ fn main() {
                 let status_bar = cx.new(|_| StatusBar::new(state.clone()));
                 let transcript = cx.new(|_| TranscriptView::new(state.clone()));
                 let composer = cx.new(|cx| Composer::new(state.clone(), Box::new(sink), cx));
-                let settings = cx.new(|_| SettingsMenu::new());
+                let settings = cx.new(|cx| SettingsMenu::new(cx));
                 let tasks_panel = cx.new(|_| TasksPanel::new());
                 let view_picker = cx.new(|_| ViewPicker::new(state.clone()));
                 window.focus(&composer.focus_handle(cx), cx);
