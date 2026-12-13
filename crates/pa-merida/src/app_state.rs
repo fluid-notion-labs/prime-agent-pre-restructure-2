@@ -5,6 +5,7 @@
 //! fields through [`AppState::apply_update`] and the [`MessageSink`] seam;
 //! the composer draft lives in the composer's own editing model.
 
+use gpui::ScrollHandle;
 use crate::task_item::TaskItem;
 
 /// Wire status of the daemon connection.
@@ -220,6 +221,8 @@ pub struct AppState {
     picker_selected: usize,
     /// Last send error from the wiring task; shown in the status bar.
     send_error: Option<String>,
+    /// Scroll position for the transcript — shared between [`TranscriptView`] and [`Composer`].
+    transcript_scroll: ScrollHandle,
 }
 
 impl AppState {
@@ -238,7 +241,15 @@ impl AppState {
             picker_query: String::new(),
             picker_selected: 0,
             send_error: None,
+            transcript_scroll: ScrollHandle::default(),
         }
+    }
+
+    /// Scroll handle for the transcript — clone and pass to [`gpui::Div::track_scroll`]
+    /// (TranscriptView) and to key handlers (Composer) that scroll by offset.
+    #[must_use]
+    pub fn transcript_scroll(&self) -> &ScrollHandle {
+        &self.transcript_scroll
     }
 
     // ── connection ────────────────────────────────────────────────────────

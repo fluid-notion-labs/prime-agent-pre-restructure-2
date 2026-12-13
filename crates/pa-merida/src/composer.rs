@@ -2,6 +2,7 @@
 //! kills, selection via the system clipboard) and the send seam.
 
 use gpui::prelude::*;
+use gpui::ScrollHandle;
 use gpui::{
     div, px, rgb, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Font, KeyDownEvent,
     MouseButton, MouseDownEvent, Render, StyledText, TextRun, Window,
@@ -186,8 +187,24 @@ impl Composer {
             "right" => self.draft.move_right(shift),
             "up" => self.draft.move_up(shift),
             "down" => self.draft.move_down(shift),
-            "home" => self.draft.move_line_start(shift),
-            "end" => self.draft.move_line_end(shift),
+            "home" => {
+                if ctrl {
+                    let handle: ScrollHandle = self.state.read(cx).transcript_scroll().clone();
+                    handle.set_offset(gpui::Point::default());
+                    cx.notify();
+                } else {
+                    self.draft.move_line_start(shift);
+                }
+            }
+            "end" => {
+                if ctrl {
+                    let handle: ScrollHandle = self.state.read(cx).transcript_scroll().clone();
+                    handle.scroll_to_bottom();
+                    cx.notify();
+                } else {
+                    self.draft.move_line_end(shift);
+                }
+            }
             "a" if ctrl => self.draft.move_line_start(shift),
             "e" if ctrl => self.draft.move_line_end(shift),
             "b" if alt => self.draft.move_prev_word(shift),
@@ -227,6 +244,24 @@ impl Composer {
                 cx.notify();
             }
             "v" if ctrl => self.paste(cx),
+            // ── transcript scroll (gap-4: other tier, never clash existing keymap) ──
+            // PageUp/PageDown: scroll by ~1 screen height.
+            // ctrl-Home/ctrl-End: jump to top/bottom.
+            "pageup" if !alt => {
+                let handle: ScrollHandle = self.state.read(cx).transcript_scroll().clone();
+                let mut off = handle.offset();
+                off.y = (off.y + gpui::px(300.0)).min(gpui::px(0.0));
+                handle.set_offset(off);
+                cx.notify();
+            }
+            "pagedown" if !alt => {
+                let handle: ScrollHandle = self.state.read(cx).transcript_scroll().clone();
+                let max = handle.max_offset();
+                let mut off = handle.offset();
+                off.y = (off.y - gpui::px(300.0)).max(max.y);
+                handle.set_offset(off);
+                cx.notify();
+            }
             "escape" if !modifiers.modified() => {
                 // In tasklist mode: Esc returns to chat.
                 let mode_changed = self.state.update(cx, |state, _| state.exit_mode());

@@ -2,7 +2,7 @@
 //! Rows are filtered by the active [`ViewFilter`] before rendering.
 
 use gpui::prelude::*;
-use gpui::{div, px, relative, rgb, AnyElement, Context, Entity, Render, Role, Window};
+use gpui::{div, px, relative, rgb, AnyElement, Context, Entity, Render, Role, ScrollHandle, Window};
 
 use crate::app_state::{AppState, TranscriptRow, ViewFilter};
 
@@ -73,10 +73,12 @@ impl Render for TranscriptView {
             .cloned()
             .collect();
 
+        let scroll_handle: ScrollHandle = st.transcript_scroll().clone();
         div()
             .id("transcript")
             .role(Role::List)
             .aria_label("Conversation transcript")
+            .track_scroll(&scroll_handle)
             .flex_1()
             .w(relative(1.0))
             .overflow_y_scroll()
