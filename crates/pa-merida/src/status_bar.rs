@@ -52,9 +52,13 @@ impl Render for StatusBar {
         let send_error = state.send_error().map(str::to_owned);
         let color = status_color(&status);
 
+        let status_text = status_label(&status);
+        let bar_label = format!("Status: {status_text}, socket: {socket_path}");
         div()
+            .id("status-bar")
             .h(px(28.0))
             .w(relative(1.0))
+            .aria_label(bar_label)
             .flex()
             .items_center()
             .justify_between()
@@ -68,7 +72,7 @@ impl Render for StatusBar {
                     .items_center()
                     .gap_2()
                     .child(div().size(px(8.0)).rounded_full().bg(rgb(color)))
-                    .child(status_label(&status)),
+                    .child(status_text),
             )
             .child(match send_error {
                 Some(err) => div()

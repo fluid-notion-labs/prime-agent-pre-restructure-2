@@ -362,6 +362,7 @@ impl Render for Composer {
         div().w_full().px_3().py_2().bg(rgb(BG)).child(
             div()
                 .id("composer-field")
+                .aria_label("Message composer")
                 .key_context("Composer")
                 .track_focus(&self.focus_handle)
                 .on_key_down(cx.listener(Self::on_key_down))

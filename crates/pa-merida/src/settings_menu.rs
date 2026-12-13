@@ -1,7 +1,7 @@
 //! Top-right hamburger button with a small inert dropdown.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, ClickEvent, Context, Render, Stateful, Window};
+use gpui::{div, px, rgb, ClickEvent, Context, Render, Role, Stateful, Window};
 
 /// Palette: dark surfaces and menu items.
 const BG: u32 = 0x1e_1e_24;
@@ -28,6 +28,8 @@ impl SettingsMenu {
     fn item(label: &'static str, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
         div()
             .id(format!("menu-item-{label}"))
+            .role(Role::MenuItem)
+            .aria_label(label)
             .px_3()
             .py_1()
             .text_size(px(12.0))
@@ -64,6 +66,8 @@ impl Render for SettingsMenu {
             .child(
                 div()
                     .id("menu-button")
+                    .role(Role::Button)
+                    .aria_label(if self.open { "Settings menu, open" } else { "Settings menu" })
                     .h(px(28.0))
                     .px_3()
                     .flex()

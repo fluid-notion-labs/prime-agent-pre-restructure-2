@@ -3,7 +3,7 @@
 //! [`TaskItem`]s; no I/O here.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, Context, Render, SharedString, Styled, Window};
+use gpui::{div, px, rgb, Context, Render, Role, SharedString, Styled, Window};
 
 use crate::task_item::{TaskItem, TaskStatus};
 
@@ -124,6 +124,9 @@ impl TasksPanel {
     fn render_tree(&self, _cx: &mut Context<Self>) -> impl IntoElement {
         let order = display_order(&self.tasks);
         let mut rows = div()
+            .id("task-list")
+            .role(Role::List)
+            .aria_label("Subagent tasks")
             .flex()
             .flex_col()
             .w(px(340.0))
@@ -162,7 +165,18 @@ impl TasksPanel {
             let indent = if is_child { px(24.0) } else { px(12.0) };
             let row_bg = if is_selected { ROW_SEL } else { ROW_BG };
 
+            let status_str = match task.status {
+                TaskStatus::Running => "running",
+                TaskStatus::Completed => "completed",
+                TaskStatus::Error => "error",
+                TaskStatus::Cancelled => "cancelled",
+                TaskStatus::Unknown => "unknown",
+            };
+            let row_aria = format!("{}: {}", task.name, status_str);
             let row = div()
+                .id(format!("task-row-{display_idx}"))
+                .role(Role::ListItem)
+                .aria_label(row_aria)
                 .flex()
                 .items_center()
                 .gap(px(6.0))

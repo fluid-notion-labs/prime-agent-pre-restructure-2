@@ -2,7 +2,7 @@
 //! Rows are filtered by the active [`ViewFilter`] before rendering.
 
 use gpui::prelude::*;
-use gpui::{div, px, relative, rgb, AnyElement, Context, Entity, Render, Window};
+use gpui::{div, px, relative, rgb, AnyElement, Context, Entity, Render, Role, Window};
 
 use crate::app_state::{AppState, TranscriptRow, ViewFilter};
 
@@ -14,13 +14,18 @@ const TOOL_TEXT: u32 = 0xa8_c4_e0;
 
 /// One transcript row as a styled line: label plus body.
 fn row_element(index: usize, row: &TranscriptRow) -> AnyElement {
-    let (label, text, body_color) = match row {
+    let (speaker, text, body_color) = match row {
         TranscriptRow::User { text } => ("you".to_owned(), text.clone(), TEXT),
         TranscriptRow::Assistant { text } => ("assistant".to_owned(), text.clone(), TEXT),
         TranscriptRow::Tool { name, text } => (name.clone(), text.clone(), TOOL_TEXT),
     };
+    // Truncate long text so the aria label stays concise.
+    let preview: String = text.chars().take(120).collect();
+    let aria = format!("{speaker}: {preview}");
     div()
         .id(format!("row-{index}"))
+        .role(Role::ListItem)
+        .aria_label(aria)
         .flex()
         .gap_2()
         .text_size(px(13.0))
@@ -30,7 +35,7 @@ fn row_element(index: usize, row: &TranscriptRow) -> AnyElement {
                 .w(px(72.0))
                 .flex_shrink_0()
                 .text_color(rgb(LABEL))
-                .child(label),
+                .child(speaker),
         )
         .child(div().flex_1().min_w_0().child(text))
         .into_any_element()
@@ -70,6 +75,8 @@ impl Render for TranscriptView {
 
         div()
             .id("transcript")
+            .role(Role::List)
+            .aria_label("Conversation transcript")
             .flex_1()
             .w(relative(1.0))
             .overflow_y_scroll()
