@@ -1068,6 +1068,9 @@ pub fn default_refiner_call(
                     let stream_options =
                         pa_ai::types::SimpleStreamOptions::from_base(pa_ai::types::StreamOptions {
                             api_key: api_key.clone(),
+                            headers: headers.clone().map(|h| h.into_iter().collect()),
+                            session_id: Some(session_id.clone()),
+                            transport: Some(pa_ai::types::Transport::Sse),
                             ..Default::default()
                         });
                     let (model, context) = (&model, &context);

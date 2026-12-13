@@ -471,6 +471,8 @@ pub async fn generate_branch_summary(
             let stream_options =
                 pa_ai::types::SimpleStreamOptions::from_base(pa_ai::types::StreamOptions {
                     max_tokens: Some(BRANCH_SUMMARY_MAX_TOKENS),
+                    session_id: session_id.map(str::to_string),
+                    transport: Some(pa_ai::types::Transport::Sse),
                     api_key: api_key.clone(),
                     headers: summary_headers
                         .clone()

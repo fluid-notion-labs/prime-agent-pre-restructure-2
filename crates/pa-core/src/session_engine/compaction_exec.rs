@@ -188,6 +188,8 @@ pub async fn complete_summary_call(
             pa_ai::types::SimpleStreamOptions::from_base(pa_ai::types::StreamOptions {
                 signal: Some(cancel.clone()),
                 max_tokens: Some(max_tokens),
+                session_id: Some(session_id.to_string()),
+                transport: Some(pa_ai::types::Transport::Sse),
                 api_key: api_key.clone(),
                 headers: headers.clone().map(|headers| headers.into_iter().collect()),
                 ..Default::default()
@@ -246,7 +248,7 @@ pub async fn complete_summary_call(
     Ok(SummarySlice {
         summary,
         usage: Some(assistant.usage),
-        truncated: false,
+        truncated: matches!(assistant.stop_reason, pa_types::ai::StopReason::Length),
     })
 }
 
