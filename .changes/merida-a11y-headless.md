@@ -1,0 +1,1 @@
+- Fixed the Merida composer, transcript and status bar so screen readers and automation find them: the composer is a text input named "Message", the transcript list is named "Transcript", each transcript row is named by its message text, and the status bar is a status region.

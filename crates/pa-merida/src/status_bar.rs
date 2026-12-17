@@ -1,7 +1,7 @@
 //! Top thin bar: connection state indicator and daemon socket path.
 
 use gpui::prelude::*;
-use gpui::{div, px, relative, rgb, Context, Entity, Render, Window};
+use gpui::{div, px, relative, rgb, Context, Entity, Render, Role, Window};
 
 use crate::app_state::{AppState, ConnectionStatus};
 
@@ -58,6 +58,7 @@ impl Render for StatusBar {
             .id("status-bar")
             .h(px(28.0))
             .w(relative(1.0))
+            .role(Role::Status)
             .aria_label(bar_label)
             .flex()
             .items_center()
