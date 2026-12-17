@@ -52,7 +52,7 @@ fn open(cx: &mut TestAppContext) -> (App, &mut VisualTestContext) {
     });
     let state = cx.new(|_| AppState::new("/test/daemon.sock"));
     state.update(cx, |state, _| {
-        state.apply_update(UiUpdate::Ready, &mut || {})
+        state.apply_update(UiUpdate::Ready, &mut || {});
     });
     let window = cx.add_window({
         let state = state.clone();
@@ -135,7 +135,7 @@ fn clicking_the_composer_then_typing_and_enter_sends_and_lists_the_message(
     let (app, cx) = open(cx);
     let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
     cx.update(|window, app| {
-        window.dispatch_a11y_action(relay_action(&composer, RelayActionKind::Click), app)
+        window.dispatch_a11y_action(relay_action(&composer, RelayActionKind::Click), app);
     });
     cx.simulate_input("hello from idle");
     cx.simulate_keystrokes("enter");

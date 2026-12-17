@@ -156,6 +156,9 @@ pub fn spawn_pump<V: Render + 'static>(cx: &mut App, window_handle: WindowHandle
 /// Goes through the untyped handle: `WindowHandle::update` leases the root view
 /// for the whole closure, and an action that redraws the window (a mode change,
 /// for example) re-renders the root and panics on the double lease.
+///
+/// # Errors
+/// Returns an error when the window has been closed.
 pub fn dispatch_actions<V: Render + 'static>(
     window_handle: WindowHandle<V>,
     actions: &[RelayAction],
@@ -174,6 +177,7 @@ pub fn dispatch_actions<V: Render + 'static>(
 
 /// Converts a [`RelayAction`] received from the dev-relay control channel
 /// into an accesskit [`ActionRequest`] suitable for [`gpui::Window::dispatch_a11y_action`].
+#[must_use]
 pub fn relay_action_to_request(action: &RelayAction) -> accesskit::ActionRequest {
     let ak_action = match action.kind {
         RelayActionKind::Click => accesskit::Action::Click,
