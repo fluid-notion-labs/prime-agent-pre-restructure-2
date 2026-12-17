@@ -12,6 +12,7 @@ pub mod devforge;
 pub mod devforge_panel;
 pub mod editing;
 pub mod keymap;
+pub mod merida_app;
 pub mod project_tree;
 pub mod settings_menu;
 pub mod sidebar;
