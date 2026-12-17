@@ -1,0 +1,1 @@
+- Merida now exposes the view picker, tasklist, settings menu, sidebar, send-error alert with a Dismiss button, and a "Thinking" busy indicator to screen readers and automation, and `make merida-stories` runs the interaction stories against a live Merida.

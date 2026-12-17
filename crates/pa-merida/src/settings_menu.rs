@@ -180,6 +180,9 @@ impl Render for SettingsMenu {
                         .bg(rgb(BG))
                         .py_1()
                         .shadow_lg()
+                        .id("settings-menu")
+                        .role(Role::Menu)
+                        .aria_label("settings-menu")
                         .children(
                             ITEMS
                                 .iter()

@@ -176,7 +176,7 @@ async fn pump(
                             }
                         }
                     }
-                    if let Some(update) = wire_update(&mut model, &event) {
+                    for update in wire_update(&mut model, &event) {
                         let _ = ui.send(update);
                     }
                 }
@@ -200,6 +200,7 @@ async fn pump(
                 None => return,
                 Some(text) => {
                     debug!(session = %session, chars = text.len(), "composer send");
+                    let _ = ui.send(UiUpdate::Busy(true));
                     let sender = client.clone();
                     let session = session.clone();
                     let ui = ui.clone();
@@ -240,18 +241,34 @@ fn assistant_text(event: &Value) -> Option<(String, String)> {
     (!text.is_empty()).then_some((id, text))
 }
 
-/// Demux one wire event into a transcript update; `None` when nothing the
-/// transcript renders happened.
-fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Option<UiUpdate> {
+/// Demux one wire event into UI updates; empty when nothing the UI
+/// renders happened. An assistant message ends the busy state.
+fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Vec<UiUpdate> {
     match event {
-        DaemonEvent::SnapshotChunk { messages, .. } => model
-            .fill_snapshot(messages)
-            .then(|| UiUpdate::Rows(rows(model))),
-        DaemonEvent::SessionEvent { event, .. } => model
-            .apply_event(event)
-            .then(|| UiUpdate::Rows(rows(model))),
-        DaemonEvent::DaemonClosing { .. } => Some(UiUpdate::Status(ConnectionStatus::Disconnected)),
-        DaemonEvent::Other(_) => None,
+        DaemonEvent::SnapshotChunk { messages, .. } => {
+            if model.fill_snapshot(messages) {
+                vec![UiUpdate::Rows(rows(model))]
+            } else {
+                Vec::new()
+            }
+        }
+        DaemonEvent::SessionEvent { event, .. } => {
+            let assistant_message = matches!(
+                event.get("type").and_then(Value::as_str),
+                Some("message_start" | "message")
+            ) && event.pointer("/message/role").and_then(Value::as_str)
+                == Some("assistant");
+            let mut updates = Vec::new();
+            if model.apply_event(event) {
+                updates.push(UiUpdate::Rows(rows(model)));
+            }
+            if assistant_message {
+                updates.push(UiUpdate::Busy(false));
+            }
+            updates
+        }
+        DaemonEvent::DaemonClosing { .. } => vec![UiUpdate::Status(ConnectionStatus::Disconnected)],
+        DaemonEvent::Other(_) => Vec::new(),
     }
 }
 
@@ -364,9 +381,11 @@ mod tests {
                             .await
                             .expect("write frame");
                     }
-                    if !keep_alive_after_attach {
-                        break;
-                    }
+                } else if attached && !keep_alive_after_attach {
+                    // The pump's first post-attach request (`get_rlm_children`) is
+                    // answered above; close only after it so the pump never waits
+                    // on a dead socket.
+                    break;
                 }
             }
         });
@@ -436,6 +455,7 @@ mod tests {
 
         let mut statuses = Vec::new();
         let mut rows = Vec::new();
+        let mut busy = Vec::new();
         loop {
             let update = tokio::time::timeout(Duration::from_secs(2), ui_rx.recv()).await;
             match update {
@@ -447,6 +467,7 @@ mod tests {
                     }
                 }
                 Ok(Some(UiUpdate::Rows(new_rows))) => rows = new_rows,
+                Ok(Some(UiUpdate::Busy(now_busy))) => busy.push(now_busy),
                 Ok(Some(UiUpdate::Tasks(_))) | Ok(Some(UiUpdate::Ready)) => {}
                 _ => break,
             }
@@ -473,6 +494,11 @@ mod tests {
                     text: "hello".to_owned()
                 },
             ]
+        );
+        assert_eq!(
+            busy,
+            vec![false],
+            "an assistant message ends the busy state"
         );
     }
 
@@ -544,14 +570,15 @@ mod tests {
         tokio::spawn(run(socket_path, ui, outbox_rx, seam));
 
         notices.send("build: idle -> compiling".to_owned()).unwrap();
-        let envelope = tokio::time::timeout(Duration::from_secs(2), prompts.recv())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            envelope.pointer("/command/type").and_then(Value::as_str),
-            Some("prompt")
-        );
+        let envelope = loop {
+            let envelope = tokio::time::timeout(Duration::from_secs(2), prompts.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            if envelope.pointer("/command/type").and_then(Value::as_str) == Some("prompt") {
+                break envelope;
+            }
+        };
         assert_eq!(
             envelope.pointer("/command/message").and_then(Value::as_str),
             Some("[devforge] build: idle -> compiling")

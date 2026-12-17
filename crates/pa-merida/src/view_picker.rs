@@ -5,7 +5,7 @@
 //! in [`AppState`] and is driven by the composer's key handler.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, Context, Entity, Render, Window};
+use gpui::{div, px, rgb, Context, Entity, Render, Role, Window};
 
 use crate::app_state::{AppState, ViewFilter};
 
@@ -54,10 +54,6 @@ impl Render for ViewPicker {
             query.clone()
         };
         let query_dim = query.is_empty();
-        let query_label = format!(
-            "View filter search, {}",
-            if query.is_empty() { "empty" } else { &query }
-        );
 
         // Build row elements.
         let rows = visible.iter().enumerate().map(|(i, &filter)| {
@@ -77,6 +73,7 @@ impl Render for ViewPicker {
             );
             div()
                 .id(format!("vp-row-{abs_idx}"))
+                .role(Role::ListItem)
                 .flex()
                 .items_center()
                 .gap(px(8.0))
@@ -121,6 +118,7 @@ impl Render for ViewPicker {
         let empty_state = filtered.is_empty().then(|| {
             div()
                 .id("vp-empty")
+                .role(Role::ListItem)
                 .px(px(12.0))
                 .py(px(10.0))
                 .text_size(px(13.0))
@@ -140,10 +138,15 @@ impl Render for ViewPicker {
             .overflow_hidden()
             .flex()
             .flex_col()
+            .id("vp-group")
+            .role(Role::Group)
+            .aria_label("view-picker")
             // Query row
             .child(
                 div()
                     .id("vp-query")
+                    .role(Role::TextInput)
+                    .aria_label("vp-query")
                     .flex()
                     .items_center()
                     .gap(px(8.0))
@@ -152,7 +155,6 @@ impl Render for ViewPicker {
                     .bg(rgb(QUERY_BG))
                     .border_b_1()
                     .border_color(rgb(BORDER))
-                    .aria_label(query_label)
                     .child(
                         div()
                             .text_size(px(13.0))
@@ -170,6 +172,9 @@ impl Render for ViewPicker {
             // Entry list
             .child(
                 div()
+                    .id("vp-results")
+                    .role(Role::List)
+                    .aria_label("vp-results")
                     .flex()
                     .flex_col()
                     .overflow_hidden()

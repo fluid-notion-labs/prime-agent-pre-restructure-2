@@ -118,6 +118,14 @@ impl Render for MeridaApp {
                             ),
                     )
                     .child(div().flex_1().min_h_0().child(self.tasks_panel.clone()))
+                    // The composer owns the key handler (ctrl-t, esc) and focus.
+                    // Keep it in the tree, zero-sized, so keys still reach it.
+                    .child(
+                        div()
+                            .size_0()
+                            .overflow_hidden()
+                            .child(self.composer.clone()),
+                    )
             }
         }
     }

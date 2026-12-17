@@ -11,7 +11,7 @@ use gpui::{
 };
 use pa_merida::app_state::{AppMode, AppState, MessageSink, TranscriptRow, UiUpdate};
 use pa_merida::dev_relay::{
-    dispatch_actions, relay_action_to_request, RelayAction, RelayActionKind,
+    dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
 };
 use pa_merida::devforge::dead_seam;
 use pa_merida::devforge_panel::DevforgePanel;
@@ -112,8 +112,10 @@ fn find(nodes: &[Node], role: &str, label: &str) -> Option<Node> {
 
 fn relay_action(node: &Node, kind: RelayActionKind) -> accesskit::ActionRequest {
     relay_action_to_request(&RelayAction {
-        node_id: node.id,
+        node_id: Some(node.id),
         kind,
+        key: None,
+        key_action: None,
     })
 }
 
@@ -183,8 +185,10 @@ fn relay_click_opens_the_settings_menu(cx: &mut TestAppContext) {
     dispatch_actions(
         app.window,
         &[RelayAction {
-            node_id: button.id,
+            node_id: Some(button.id),
             kind: RelayActionKind::Click,
+            key: None,
+            key_action: None,
         }],
         cx,
     )
@@ -194,4 +198,80 @@ fn relay_click_opens_the_settings_menu(cx: &mut TestAppContext) {
         find(&nodes, "Button", "Settings menu, open").is_some(),
         "tree: {nodes:#?}"
     );
+}
+
+/// Presses a key through the pump's own dispatch path (`dispatch_actions`).
+fn press(app: &App, cx: &mut VisualTestContext, key: &str) {
+    let action = |key_action| RelayAction {
+        node_id: None,
+        kind: RelayActionKind::Key,
+        key: Some(key.to_owned()),
+        key_action: Some(key_action),
+    };
+    dispatch_actions(
+        app.window,
+        &[action(KeyAction::Down), action(KeyAction::Up)],
+        cx,
+    )
+    .expect("dispatch");
+}
+
+fn has(cx: &mut VisualTestContext, role: &str, label: &str) -> bool {
+    find(&nodes(cx), role, label).is_some()
+}
+
+#[gpui::test]
+fn ctrl_p_opens_the_view_picker_and_escape_closes_it(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    press(&app, cx, "ctrl-p");
+    let opened = (
+        has(cx, "Group", "view-picker"),
+        has(cx, "TextInput", "vp-query"),
+        has(cx, "List", "vp-results"),
+    );
+    assert_eq!(opened, (true, true, true), "tree: {:#?}", nodes(cx));
+    press(&app, cx, "escape");
+    assert!(!has(cx, "Group", "view-picker"));
+}
+
+#[gpui::test]
+fn ctrl_t_shows_and_hides_the_tasklist_group(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    press(&app, cx, "ctrl-t");
+    assert!(has(cx, "Group", "tasklist"), "tree: {:#?}", nodes(cx));
+    press(&app, cx, "ctrl-t");
+    assert!(!has(cx, "Group", "tasklist"));
+}
+
+#[gpui::test]
+fn ctrl_comma_opens_the_settings_menu(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    press(&app, cx, "ctrl-,");
+    assert!(has(cx, "Menu", "settings-menu"), "tree: {:#?}", nodes(cx));
+}
+
+#[gpui::test]
+fn the_sidebar_is_a_named_tree(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    assert!(has(cx, "Tree", "sidebar"), "tree: {:#?}", nodes(cx));
+}
+
+#[gpui::test]
+fn busy_shows_thinking_and_send_error_shows_an_alert_with_dismiss(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    app.state.update(cx, |state, _| {
+        state.apply_update(UiUpdate::Busy(true), &mut || {});
+        state.apply_update(
+            UiUpdate::Error("Message could not be sent".to_owned()),
+            &mut || {},
+        );
+    });
+    cx.run_until_parked();
+    let nodes = nodes(cx);
+    let found = (
+        find(&nodes, "Label", "Thinking").is_some(),
+        find(&nodes, "Alert", "Message could not be sent").is_some(),
+        find(&nodes, "Button", "Dismiss").is_some(),
+    );
+    assert_eq!(found, (true, true, true), "tree: {nodes:#?}");
 }
