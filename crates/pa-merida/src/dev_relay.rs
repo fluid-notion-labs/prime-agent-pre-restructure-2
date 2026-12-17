@@ -9,7 +9,7 @@ use std::net::TcpStream;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui::{App, Render, WindowHandle, accesskit};
+use gpui::{accesskit, AnyWindowHandle, App, AppContext, Render, WindowHandle};
 use serde_json::{json, Value};
 
 const BIN: &str = "pa-merida";
@@ -145,24 +145,36 @@ pub fn spawn_pump<V: Render + 'static>(cx: &mut App, window_handle: WindowHandle
         }
         let pending = relay.take_actions();
         if !pending.is_empty() {
-            let _ = window_handle.update(cx, |_, window, cx| {
-                for action in &pending {
-                    window.dispatch_a11y_action(relay_action_to_request(action), cx);
-                }
-                tracing::info!(
-                    "dev-relay dispatched {} a11y action(s): {:?}",
-                    pending.len(),
-                    pending,
-                );
-            });
+            let _ = dispatch_actions(window_handle, &pending, cx);
         }
     })
     .detach();
 }
 
+/// Dispatches `actions` into the window, as the pump does for relay commands.
+///
+/// Goes through the untyped handle: `WindowHandle::update` leases the root view
+/// for the whole closure, and an action that redraws the window (a mode change,
+/// for example) re-renders the root and panics on the double lease.
+pub fn dispatch_actions<V: Render + 'static>(
+    window_handle: WindowHandle<V>,
+    actions: &[RelayAction],
+    cx: &mut impl AppContext,
+) -> anyhow::Result<()> {
+    AnyWindowHandle::from(window_handle).update(cx, |_, window, cx| {
+        for action in actions {
+            window.dispatch_a11y_action(relay_action_to_request(action), cx);
+        }
+        tracing::info!(
+            "dev-relay dispatched {} a11y action(s): {actions:?}",
+            actions.len()
+        );
+    })
+}
+
 /// Converts a [`RelayAction`] received from the dev-relay control channel
 /// into an accesskit [`ActionRequest`] suitable for [`gpui::Window::dispatch_a11y_action`].
-fn relay_action_to_request(action: &RelayAction) -> accesskit::ActionRequest {
+pub fn relay_action_to_request(action: &RelayAction) -> accesskit::ActionRequest {
     let ak_action = match action.kind {
         RelayActionKind::Click => accesskit::Action::Click,
         RelayActionKind::Focus => accesskit::Action::Focus,
