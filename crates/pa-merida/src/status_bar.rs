@@ -100,6 +100,10 @@ impl Render for StatusBar {
                         .px_2()
                         .cursor_pointer()
                         .hover(|style| style.text_color(rgb(TEXT)))
+                        .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                            this.state.update(cx, |state, _| state.clear_send_error());
+                            cx.notify();
+                        }))
                         .child("×"),
                 )
                 .into_any_element(),

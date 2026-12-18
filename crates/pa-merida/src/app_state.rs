@@ -492,6 +492,11 @@ impl AppState {
         }
     }
 
+    /// Clear the last send error (dismiss action).
+    pub fn clear_send_error(&mut self) {
+        self.send_error = None;
+    }
+
     /// Last send error, if any.
     #[must_use]
     pub fn send_error(&self) -> Option<&str> {

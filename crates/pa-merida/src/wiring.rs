@@ -262,8 +262,16 @@ fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Vec<UiUpdate
             if model.apply_event(event) {
                 updates.push(UiUpdate::Rows(rows(model)));
             }
-            if assistant_message {
-                updates.push(UiUpdate::Busy(false));
+            match event.get("type").and_then(Value::as_str) {
+                Some("agent_start") => updates.push(UiUpdate::Busy(true)),
+                Some("agent_end") => updates.push(UiUpdate::Busy(false)),
+                Some("turn_end") => {
+                    if event.get("error").and_then(Value::as_str).is_some() {
+                        updates.push(UiUpdate::Error("Error".to_owned()));
+                        updates.push(UiUpdate::Busy(false));
+                    }
+                }
+                _ => {}
             }
             updates
         }
