@@ -1,0 +1,45 @@
+{
+  "description": "Idle session; daemon emits turn_started then turn_end with error field",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 100,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "turn_started"
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 500,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "turn_end",
+          "error": "model unavailable: network unreachable"
+        }
+      }
+    }
+  ]
+}

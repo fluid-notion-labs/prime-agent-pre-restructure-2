@@ -1,0 +1,4 @@
+{
+  "offline": "crates/pa-merida/fixtures/stubd/turn-error.json",
+  "busy-reject": "crates/pa-merida/fixtures/stubd/busy-reject.json"
+}
