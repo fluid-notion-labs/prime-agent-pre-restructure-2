@@ -1,0 +1,1 @@
+- Merida: surface daemon turn errors as an accessible Alert; add PA_MERIDA_REJECT_BUSY, PA_MERIDA_SLOW_ATTACH_MS, and PA_MERIDA_TASK_FIXTURE debug seams for live story testing.
