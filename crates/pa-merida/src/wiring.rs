@@ -65,6 +65,12 @@ async fn run(
     let Some((client, events, session)) = discover_session(client, events).await else {
         return;
     };
+    #[cfg(debug_assertions)]
+    if let Ok(ms_str) = std::env::var("PA_MERIDA_SLOW_ATTACH_MS") {
+        if let Ok(ms) = ms_str.parse::<u64>() {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        }
+    }
     let _ = ui.send(UiUpdate::Status(ConnectionStatus::Connected {
         session: session.clone(),
     }));
@@ -142,9 +148,31 @@ async fn pump(
 ) {
     let mut model = TranscriptModel::default();
     // Initial tasks fetch: get the subagent children for the tasklist view.
+    // cfg(debug_assertions): PA_MERIDA_TASK_FIXTURE overrides with a fixture JSON file.
     {
-        let children_data = client.get_rlm_children(&session).await;
-        let tasks = match children_data {
+        #[cfg(debug_assertions)]
+        let tasks = if let Ok(fixture_path) = std::env::var("PA_MERIDA_TASK_FIXTURE") {
+            match std::fs::read_to_string(&fixture_path)
+                .map_err(|e| anyhow::anyhow!("{e}"))
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).map_err(Into::into))
+            {
+                Ok(data) => TaskItem::from_children_response(&data),
+                Err(e) => {
+                    eprintln!("pa-merida: PA_MERIDA_TASK_FIXTURE read failed: {e:#}");
+                    Vec::new()
+                }
+            }
+        } else {
+            match client.get_rlm_children(&session).await {
+                Ok(data) => TaskItem::from_children_response(&data),
+                Err(e) => {
+                    eprintln!("pa-merida: get_rlm_children: {e:#}");
+                    Vec::new()
+                }
+            }
+        };
+        #[cfg(not(debug_assertions))]
+        let tasks = match client.get_rlm_children(&session).await {
             Ok(data) => TaskItem::from_children_response(&data),
             Err(e) => {
                 eprintln!("pa-merida: get_rlm_children: {e:#}");

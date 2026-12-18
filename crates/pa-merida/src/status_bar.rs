@@ -58,13 +58,25 @@ impl Render for StatusBar {
         let bar_label = format!("Status: {status_text}, socket: {socket_path}");
 
         // Build left side children
-        let mut left_children: Vec<gpui::AnyElement> = vec![div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(div().size(px(8.0)).rounded_full().bg(rgb(color)))
-            .child(status_text)
-            .into_any_element()];
+        let mut left_children: Vec<gpui::AnyElement> = vec![
+            // Visual dot + status text
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().size(px(8.0)).rounded_full().bg(rgb(color)))
+                .child(status_text)
+                .into_any_element(),
+            // A11y label for the connection state (accessible to story runner)
+            div()
+                .id("status-label")
+                .role(Role::Label)
+                .aria_label(status_text)
+                .size(px(0.0))
+                .overflow_hidden()
+                .child(status_text)
+                .into_any_element(),
+        ];
 
         // Add busy/thinking indicator
         if busy {

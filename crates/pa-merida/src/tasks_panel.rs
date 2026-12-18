@@ -165,14 +165,7 @@ impl TasksPanel {
             let indent = if is_child { px(24.0) } else { px(12.0) };
             let row_bg = if is_selected { ROW_SEL } else { ROW_BG };
 
-            let status_str = match task.status {
-                TaskStatus::Running => "running",
-                TaskStatus::Completed => "completed",
-                TaskStatus::Error => "error",
-                TaskStatus::Cancelled => "cancelled",
-                TaskStatus::Unknown => "unknown",
-            };
-            let row_aria = format!("{}: {}", task.name, status_str);
+            let row_aria = task.name.clone();
             let row = div()
                 .id(format!("task-row-{display_idx}"))
                 .role(Role::ListItem)
