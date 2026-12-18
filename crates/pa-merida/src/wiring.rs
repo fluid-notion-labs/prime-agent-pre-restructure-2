@@ -188,7 +188,7 @@ async fn pump(
                     let ui = ui.clone();
                     tokio::spawn(async move {
                         if let Err(error) =
-                            sender.send_prompt(&session, &format!("[devforge] {notice}")).await
+                            sender.send_prompt(&session, &format!("[devforge] {notice}"), true).await
                         {
                             eprintln!("pa-merida: devforge notice send failed: {error:#}");
                             let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
@@ -204,10 +204,15 @@ async fn pump(
                     let sender = client.clone();
                     let session = session.clone();
                     let ui = ui.clone();
+                    #[cfg(debug_assertions)]
+                    let queue_if_busy =
+                        std::env::var("PA_MERIDA_REJECT_BUSY").as_deref() != Ok("1");
+                    #[cfg(not(debug_assertions))]
+                    let queue_if_busy = true;
                     tokio::spawn(async move {
-                        if let Err(error) = sender.send_prompt(&session, &text).await {
+                        if let Err(error) = sender.send_prompt(&session, &text, queue_if_busy).await {
                             eprintln!("pa-merida: send failed: {error:#}");
-                            let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
+                            let _ = ui.send(UiUpdate::Error("Message could not be sent".to_owned()));
                         }
                     });
                 }
