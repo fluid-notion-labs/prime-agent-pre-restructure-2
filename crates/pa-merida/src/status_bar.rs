@@ -51,11 +51,12 @@ impl Render for StatusBar {
         let status = state.status().clone();
         let socket_path = state.socket_path().to_owned();
         let send_error = state.send_error().map(str::to_owned);
+        let build_label = state.build().label();
         let busy = state.is_busy();
         let color = status_color(&status);
 
         let status_text = status_label(&status);
-        let bar_label = format!("Status: {status_text}, socket: {socket_path}");
+        let bar_label = format!("Status: {status_text}, {build_label}, socket: {socket_path}");
 
         // Build left side children
         let mut left_children: Vec<gpui::AnyElement> = vec![
@@ -90,6 +91,15 @@ impl Render for StatusBar {
                     .into_any_element(),
             );
         }
+
+        left_children.push(
+            div()
+                .id("build-label")
+                .role(Role::Label)
+                .aria_label(build_label.clone())
+                .child(build_label)
+                .into_any_element(),
+        );
 
         let left_side = div().flex().items_center().gap_2().children(left_children);
 

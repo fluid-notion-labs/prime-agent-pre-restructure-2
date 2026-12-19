@@ -10,6 +10,7 @@ use gpui::{
     accesskit, AppContext, Entity, Keystroke, TestAppContext, VisualTestContext, WindowHandle,
 };
 use pa_merida::app_state::{AppMode, AppState, MessageSink, TranscriptRow, UiUpdate};
+use pa_merida::build_info::BuildInfo;
 use pa_merida::dev_relay::{
     dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
 };
@@ -181,8 +182,28 @@ fn ctrl_t_through_dispatch_keystroke_toggles_the_tasklist(cx: &mut TestAppContex
 fn status_bar_exposes_the_connection_state(cx: &mut TestAppContext) {
     let (_app, cx) = open(cx);
     let nodes = nodes(cx);
-    let label = "Status: Disconnected, socket: /test/daemon.sock";
+    let label = "Status: Disconnected, build: dev, socket: /test/daemon.sock";
     assert!(find(&nodes, "Status", label).is_some(), "tree: {nodes:#?}");
+}
+
+#[gpui::test]
+fn status_bar_shows_the_build_name(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    app.state.update(cx, |state, _| {
+        state.set_build(BuildInfo {
+            name: "eleven-purple".to_owned(),
+            commit: None,
+            version: None,
+        });
+    });
+    cx.run_until_parked();
+    let nodes = nodes(cx);
+    let label = "Status: Disconnected, build: eleven-purple, socket: /test/daemon.sock";
+    assert!(find(&nodes, "Status", label).is_some(), "tree: {nodes:#?}");
+    assert!(
+        find(&nodes, "Label", "build: eleven-purple").is_some(),
+        "tree: {nodes:#?}"
+    );
 }
 
 /// The pump's own dispatch path (`dispatch_actions`), as used with dev-relay.

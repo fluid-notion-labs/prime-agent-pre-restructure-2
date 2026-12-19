@@ -5,6 +5,7 @@
 //! fields through [`AppState::apply_update`] and the [`MessageSink`] seam;
 //! the composer draft lives in the composer's own editing model.
 
+use crate::build_info::BuildInfo;
 use crate::task_item::TaskItem;
 use gpui::ScrollHandle;
 
@@ -212,6 +213,7 @@ impl MessageSink for NoopSink {
 pub struct AppState {
     status: ConnectionStatus,
     socket_path: String,
+    build: BuildInfo,
     transcript: Vec<TranscriptRow>,
     mode: AppMode,
     ui_ready: bool,
@@ -237,6 +239,7 @@ impl AppState {
         Self {
             status: ConnectionStatus::Disconnected,
             socket_path: socket_path.into(),
+            build: BuildInfo::dev(),
             transcript: Vec::new(),
             mode: AppMode::Chat,
             ui_ready: false,
@@ -269,6 +272,18 @@ impl AppState {
         self.status = status;
     }
 
+    /// Build identity shown in the status bar.
+    #[must_use]
+    pub fn build(&self) -> &BuildInfo {
+        &self.build
+    }
+
+    /// Set the build identity shown in the status bar.
+    pub fn set_build(&mut self, build: BuildInfo) {
+        self.build = build;
+    }
+
+    /// Daemon socket path.
     #[must_use]
     pub fn socket_path(&self) -> &str {
         &self.socket_path

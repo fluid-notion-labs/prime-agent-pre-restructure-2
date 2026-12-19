@@ -1,0 +1,1 @@
+- Added the release drop's two-word build name to the pa-merida status bar, read from the BUILD.txt next to the binary (`build: dev` when absent).

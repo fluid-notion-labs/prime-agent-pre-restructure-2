@@ -13,6 +13,7 @@ use gpui_platform::application;
 use pa_daemon::socket::resolve_daemon_socket_path;
 
 use pa_merida::app_state::AppState;
+use pa_merida::build_info::BuildInfo;
 use pa_merida::devforge;
 use pa_merida::devforge_panel::DevforgePanel;
 use pa_merida::merida_app::MeridaApp;
@@ -71,7 +72,11 @@ fn main() {
                         devforge::launch(&runtime_handle, merida_root);
                     let (sink, mut ui_rx) =
                         wiring::launch(&runtime_handle, socket_path.clone(), devforge_seam);
-                    let state = cx.new(|_| AppState::new(socket_path.display().to_string()));
+                    let state = cx.new(|_| {
+                        let mut state = AppState::new(socket_path.display().to_string());
+                        state.set_build(BuildInfo::load_next_to_exe());
+                        state
+                    });
 
                     let devforge = cx.new(|_| DevforgePanel::new(devforge_handle.clone()));
                     let pump_devforge = devforge.clone();
