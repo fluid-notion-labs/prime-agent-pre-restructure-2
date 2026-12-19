@@ -5,7 +5,7 @@ use gpui::prelude::*;
 use gpui::ScrollHandle;
 use gpui::{
     div, px, rgb, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, Font, KeyDownEvent,
-    MouseButton, MouseDownEvent, Render, StyledText, TextRun, Window,
+    MouseButton, MouseDownEvent, Render, Role, StyledText, TextRun, Window,
 };
 
 use crate::app_state::{AppMode, AppState, MessageSink, TranscriptRow};
@@ -416,7 +416,8 @@ impl Render for Composer {
         div().w_full().px_3().py_2().bg(rgb(BG)).child(
             div()
                 .id("composer-field")
-                .aria_label("Message composer")
+                .role(Role::TextInput)
+                .aria_label("Message")
                 .key_context("Composer")
                 .track_focus(&self.focus_handle)
                 .on_key_down(cx.listener(Self::on_key_down))

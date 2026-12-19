@@ -1,0 +1,167 @@
+//! Root view: switches between the chat layout and the full-screen tasklist.
+
+use gpui::prelude::*;
+use gpui::{div, px, rgb, Entity, Focusable, Render, Window};
+
+use crate::app_state::{AppMode, AppState, MessageSink};
+use crate::composer::Composer;
+use crate::devforge_panel::DevforgePanel;
+use crate::settings_menu::SettingsMenu;
+use crate::sidebar::SidebarView;
+use crate::status_bar::StatusBar;
+use crate::tasks_panel::TasksPanel;
+use crate::transcript_view::TranscriptView;
+use crate::view_picker::ViewPicker;
+
+/// Palette: the root surface behind all regions.
+const BG: u32 = 0x10_10_14;
+const TEXT: u32 = 0xd8_d8_df;
+const TEXT_DIM: u32 = 0x9a_9a_a5;
+/// Width of the whole left column (devforge panel + project forest),
+/// matching `sidebar::SIDEBAR_WIDTH`.
+const SIDEBAR_WIDTH: f32 = 240.0;
+
+pub struct MeridaApp {
+    state: Entity<AppState>,
+    devforge: Entity<DevforgePanel>,
+    sidebar: Entity<SidebarView>,
+    status_bar: Entity<StatusBar>,
+    transcript: Entity<TranscriptView>,
+    composer: Entity<Composer>,
+    settings: Entity<SettingsMenu>,
+    tasks_panel: Entity<TasksPanel>,
+    view_picker: Entity<ViewPicker>,
+}
+
+impl Render for MeridaApp {
+    fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let mode = self.state.read(cx).mode();
+        let loading_hint = self.state.read(cx).loading_hint();
+
+        match mode {
+            AppMode::Chat | AppMode::ViewPicker => {
+                let picker_open = mode == AppMode::ViewPicker;
+                let mut right_col = div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_start()
+                            .child(self.status_bar.clone())
+                            .child(self.settings.clone()),
+                    )
+                    .child(self.transcript.clone())
+                    .child(self.composer.clone());
+
+                // Loading hint: shown while the daemon attaches.
+                if let Some(hint) = loading_hint {
+                    right_col = right_col.child(
+                        div()
+                            .px(px(12.0))
+                            .py(px(4.0))
+                            .text_color(rgb(TEXT_DIM))
+                            .child(hint),
+                    );
+                }
+
+                // View-picker overlay: floats on top when ctrl-p is active.
+                if picker_open {
+                    right_col = right_col.child(self.view_picker.clone());
+                }
+
+                div()
+                    .size_full()
+                    .flex()
+                    .bg(rgb(BG))
+                    .text_color(rgb(TEXT))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w(px(SIDEBAR_WIDTH))
+                            .child(self.devforge.clone())
+                            .child(div().flex_1().min_h_0().child(self.sidebar.clone())),
+                    )
+                    .child(right_col)
+            }
+            AppMode::Tasklist => {
+                // Sync the tasks panel with current tasks on each render.
+                let tasks = self.state.read(cx).tasks().to_vec();
+                self.tasks_panel.update(cx, |panel, _| {
+                    panel.update_tasks(tasks);
+                });
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .bg(rgb(BG))
+                    .text_color(rgb(TEXT))
+                    // Header bar: title + esc hint
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(16.0))
+                            .px(px(16.0))
+                            .py(px(8.0))
+                            .bg(rgb(0x16_16_1b))
+                            .child(div().text_color(rgb(TEXT)).child("tasks"))
+                            .child(
+                                div()
+                                    .text_color(rgb(TEXT_DIM))
+                                    .child("esc or ctrl-t to return"),
+                            ),
+                    )
+                    .child(div().flex_1().min_h_0().child(self.tasks_panel.clone()))
+                    // The composer owns the key handler (ctrl-t, esc) and focus.
+                    // Keep it in the tree, zero-sized, so keys still reach it.
+                    .child(
+                        div()
+                            .size_0()
+                            .overflow_hidden()
+                            .child(self.composer.clone()),
+                    )
+            }
+        }
+    }
+}
+
+impl MeridaApp {
+    /// Build the regions around the shared `state`, sending composer input
+    /// through `sink`, and focus the composer.
+    pub fn new(
+        state: Entity<AppState>,
+        devforge: Entity<DevforgePanel>,
+        sidebar: Entity<SidebarView>,
+        sink: Box<dyn MessageSink>,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> Self {
+        let status_bar = cx.new(|_| StatusBar::new(state.clone()));
+        let transcript = cx.new(|_| TranscriptView::new(state.clone()));
+        let settings = cx.new(SettingsMenu::new);
+        let composer = cx.new(|cx| Composer::new(state.clone(), sink, settings.clone(), cx));
+        // Wire return focus after both entities exist.
+        let composer_focus = composer.focus_handle(cx);
+        settings.update(cx, |s, _| s.set_return_focus(composer_focus));
+        let tasks_panel = cx.new(|_| TasksPanel::new());
+        let view_picker = cx.new(|_| ViewPicker::new(state.clone()));
+        window.focus(&composer.focus_handle(cx), cx);
+        Self {
+            state,
+            devforge,
+            sidebar,
+            status_bar,
+            transcript,
+            composer,
+            settings,
+            tasks_panel,
+            view_picker,
+        }
+    }
+}

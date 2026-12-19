@@ -1,0 +1,16 @@
+{
+  "children": [
+    {
+      "id": "task-0",
+      "sessionName": "task-0",
+      "status": "completed",
+      "durationMs": 0
+    },
+    {
+      "id": "task-1",
+      "sessionName": "task-1",
+      "status": "completed",
+      "durationMs": 0
+    }
+  ]
+}

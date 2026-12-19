@@ -714,6 +714,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bit-set"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
+dependencies = [
+ "bit-vec 0.10.2",
+]
+
+[[package]]
 name = "bit-vec"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -725,6 +734,16 @@ version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
 dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "bit-vec"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
+dependencies = [
+ "borsh",
  "serde",
 ]
 
@@ -826,8 +845,22 @@ version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a1f4a482976d8fcdf7c3077aace5d52caadd1a736cd79dbceeb339a934c6706"
 dependencies = [
+ "borsh-derive",
  "bytes",
  "cfg_aliases 0.2.2",
+]
+
+[[package]]
+name = "borsh-derive"
+version = "1.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1a69e8200f49ed7aa75b19107fae0a78aaf87356cb2383f959e4933a22f44c5"
+dependencies = [
+ "once_cell",
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -1192,8 +1225,8 @@ dependencies = [
 
 [[package]]
 name = "collections-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "gpui-util-gpui-unofficial",
  "indexmap",
@@ -1303,6 +1336,15 @@ name = "convert_case"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "633458d4ef8c78b72454de2d54fd6ab2e60f9e02be22f3c6104cdc8a4e0fceb9"
+dependencies = [
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "convert_case"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49"
 dependencies = [
  "unicode-segmentation",
 ]
@@ -1722,8 +1764,8 @@ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
 name = "derive-refineable-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1745,7 +1787,7 @@ version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "799a97264921d8623a957f6c3b9011f3b5492f557bbb7a5a19b7fa6d06ba8dcb"
 dependencies = [
- "convert_case",
+ "convert_case 0.10.0",
  "proc-macro2",
  "quote",
  "rustc_version",
@@ -2676,8 +2718,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-apple-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "block",
@@ -2700,7 +2742,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2740,7 +2782,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2786,7 +2828,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2797,7 +2839,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -2811,7 +2853,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "anyhow",
  "gpui-pre-reqwest",
@@ -2824,8 +2866,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-linux-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2871,8 +2913,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-macos-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -2917,8 +2959,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-macros-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -2928,8 +2970,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-platform-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "console_error_panic_hook",
  "gpui-linux-gpui-unofficial",
@@ -3240,8 +3282,8 @@ checksum = "4b0d73e1bc02eef886a5947f41b8512708792e9e5d3053d181843311a487f96f"
 
 [[package]]
 name = "gpui-shared-string-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "schemars",
  "serde",
@@ -3250,13 +3292,14 @@ dependencies = [
 
 [[package]]
 name = "gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "anyhow",
  "async-channel",
  "async-task",
+ "backtrace",
  "bindgen",
  "bitflags 2.13.2",
  "chrono",
@@ -3286,6 +3329,7 @@ dependencies = [
  "pollster 0.4.0",
  "postage",
  "profiling",
+ "proptest",
  "rand 0.9.5",
  "raw-window-handle",
  "refineable-gpui-unofficial",
@@ -3320,8 +3364,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-util-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "log",
@@ -3330,8 +3374,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-web-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3354,8 +3398,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-wgpu-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3381,8 +3425,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-windows-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3632,8 +3676,8 @@ dependencies = [
 
 [[package]]
 name = "http-client-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -3913,7 +3957,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
 dependencies = [
  "byteorder-lite",
- "quick-error",
+ "quick-error 2.0.1",
 ]
 
 [[package]]
@@ -4591,8 +4635,8 @@ dependencies = [
 
 [[package]]
 name = "media-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "bindgen",
@@ -5672,6 +5716,7 @@ dependencies = [
  "gpui-unofficial",
  "pa-daemon",
  "pa-types",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -5872,8 +5917,8 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perf-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "collections-gpui-unofficial",
  "serde",
@@ -6233,14 +6278,31 @@ version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0"
 dependencies = [
+ "bit-set 0.11.1",
+ "bit-vec 0.10.2",
  "bitflags 2.13.2",
  "chacha20",
  "core_detect",
  "num-traits",
+ "proptest-macro",
  "rand 0.10.3",
  "rand_xorshift",
  "regex-syntax",
+ "rusty-fork",
+ "tempfile",
  "unarray",
+]
+
+[[package]]
+name = "proptest-macro"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e99782ea31698c2206c6887c1220d2f594b291c26cb9ec5b6d7cf175320bc212"
+dependencies = [
+ "convert_case 0.11.0",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -6257,6 +6319,12 @@ checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "quick-error"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
 name = "quick-error"
@@ -6521,7 +6589,7 @@ dependencies = [
  "avif-serialize",
  "imgref",
  "loop9",
- "quick-error",
+ "quick-error 2.0.1",
  "rav1e",
  "rayon",
  "rgb",
@@ -6653,8 +6721,8 @@ dependencies = [
 
 [[package]]
 name = "refineable-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "derive-refineable-gpui-unofficial",
 ]
@@ -7107,6 +7175,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty-fork"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc6bf79ff24e648f6da1f8d1f011e9cac26491b619e6b9280f2b47f1774e6ee2"
+dependencies = [
+ "fnv",
+ "quick-error 1.2.3",
+ "tempfile",
+ "wait-timeout",
+]
+
+[[package]]
 name = "rustybuzz"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7150,8 +7230,8 @@ dependencies = [
 
 [[package]]
 name = "scheduler-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "async-task",
  "backtrace",
@@ -7837,8 +7917,8 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sum-tree-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "heapless",
  "log",
@@ -8203,7 +8283,7 @@ dependencies = [
  "fax",
  "flate2",
  "half",
- "quick-error",
+ "quick-error 2.0.1",
  "weezl",
  "zune-jpeg 0.5.15",
 ]
@@ -8887,8 +8967,8 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "util-macros-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "perf-gpui-unofficial",
  "quote",
@@ -9024,6 +9104,15 @@ checksum = "2e369bee1b05d510a7b4ed645f5faa90619e05437111783ea5848f28d97d3c2e"
 dependencies = [
  "proc-macro2",
  "quote",
+]
+
+[[package]]
+name = "wait-timeout"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09ac3b126d3914f9849036f826e054cbabdc8519970b8998ddaf3b5bd3c65f11"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -10899,8 +10988,8 @@ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 
 [[package]]
 name = "zlog-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "chrono",
@@ -10939,8 +11028,8 @@ dependencies = [
 
 [[package]]
 name = "ztracing-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -10950,8 +11039,8 @@ dependencies = [
 
 [[package]]
 name = "ztracing-macro-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 
 [[package]]
 name = "zune-core"
@@ -11036,10 +11125,10 @@ dependencies = [
 
 [[patch.unused]]
 name = "path-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 
 [[patch.unused]]
 name = "util-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"

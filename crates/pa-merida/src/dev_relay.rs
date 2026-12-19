@@ -9,7 +9,9 @@ use std::net::TcpStream;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui::{App, Render, WindowHandle};
+use gpui::{
+    accesskit, AnyWindowHandle, App, AppContext, Keystroke, PlatformInput, Render, WindowHandle,
+};
 use serde_json::{json, Value};
 
 const BIN: &str = "pa-merida";
@@ -21,13 +23,27 @@ pub enum RelayActionKind {
     Click,
     Focus,
     Blur,
+    /// Simulated key event (down or up).
+    Key,
 }
 
-/// One semantic action from dev-relay's `a11y_act` tool; `node_id` is the accesskit id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One semantic action from dev-relay's control channel.
+/// - For a11y actions: `node_id` is the accesskit id, `kind` is Click/Focus/Blur.
+/// - For key events: `kind` is Key, `key` is the keystroke string (e.g. "ctrl-shift-a"),
+///   `action` is "down" or "up".
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelayAction {
-    pub node_id: u64,
+    pub node_id: Option<u64>,
     pub kind: RelayActionKind,
+    pub key: Option<String>,
+    pub key_action: Option<KeyAction>,
+}
+
+/// Key event action: down or up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyAction {
+    Down,
+    Up,
 }
 
 /// Handle to the relay threads: feed trees in, take actions out.
@@ -48,7 +64,8 @@ impl DevRelay {
         let millis = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
-        let session = format!("m{:x}{:x}", std::process::id(), millis % 0xfff_ffff);
+        let session = std::env::var("PA_RELAY_SESSION")
+            .unwrap_or_else(|_| format!("m{:x}{:x}", std::process::id(), millis % 0xfff_ffff));
         let (tree_tx, tree_rx) = mpsc::channel::<String>();
         let (actions_tx, actions_rx) = mpsc::channel();
 
@@ -143,25 +160,138 @@ pub fn spawn_pump<V: Render + 'static>(cx: &mut App, window_handle: WindowHandle
             Ok(None) => {}
             Err(_) => break,
         }
-        for action in relay.take_actions() {
-            tracing::info!("dev-relay a11y action received: {action:?}");
+        let pending = relay.take_actions();
+        if !pending.is_empty() {
+            let _ = dispatch_actions(window_handle, &pending, cx);
         }
     })
     .detach();
 }
 
-fn parse_action(command: &Value) -> Option<RelayAction> {
-    if command.get("op")?.as_str()? != "a11y_action" {
-        return None;
+/// Dispatches `actions` into the window, as the pump does for relay commands.
+///
+/// Goes through the untyped handle: `WindowHandle::update` leases the root view
+/// for the whole closure, and an action that redraws the window (a mode change,
+/// for example) re-renders the root and panics on the double lease.
+///
+/// # Errors
+/// Returns an error when the window has been closed.
+pub fn dispatch_actions<V: Render + 'static>(
+    window_handle: WindowHandle<V>,
+    actions: &[RelayAction],
+    cx: &mut impl AppContext,
+) -> anyhow::Result<()> {
+    AnyWindowHandle::from(window_handle).update(cx, |_, window, cx| {
+        for action in actions {
+            match action.kind {
+                RelayActionKind::Click | RelayActionKind::Focus | RelayActionKind::Blur => {
+                    window.dispatch_a11y_action(relay_action_to_request(action), cx);
+                }
+                RelayActionKind::Key => {
+                    if let Err(err) = dispatch_key_action(window, action, cx) {
+                        tracing::warn!("dev-relay key dispatch failed: {err}");
+                    }
+                }
+            }
+        }
+        tracing::info!(
+            "dev-relay dispatched {} action(s): {actions:?}",
+            actions.len()
+        );
+    })
+}
+
+/// Dispatch a key action (down/up) to the window.
+fn dispatch_key_action(
+    window: &mut gpui::Window,
+    action: &RelayAction,
+    cx: &mut App,
+) -> Result<(), String> {
+    let key_str = action
+        .key
+        .as_ref()
+        .ok_or("key string required for key action")?;
+    let key_action = action
+        .key_action
+        .ok_or("key_action (down/up) required for key action")?;
+    let mut keystroke = Keystroke::parse(key_str).map_err(|e| format!("invalid keystroke: {e}"))?;
+    // A parsed keystroke carries no typed character; give plain printable keys
+    // the one a real keyboard would, so text input works.
+    let printable = !keystroke.modifiers.control
+        && !keystroke.modifiers.alt
+        && !keystroke.modifiers.platform
+        && !keystroke.modifiers.function;
+    if printable && keystroke.key_char.is_none() {
+        keystroke.key_char = match keystroke.key.as_str() {
+            "space" => Some(" ".to_owned()),
+            key if key.chars().count() == 1 => Some(key.to_owned()),
+            _ => None,
+        };
     }
-    let node_id = command.get("node_id")?.as_str()?.parse().ok()?;
-    let kind = match command.get("action")?.as_str()? {
-        "click" => RelayActionKind::Click,
-        "focus" => RelayActionKind::Focus,
-        "blur" => RelayActionKind::Blur,
-        _ => return None,
+    match key_action {
+        KeyAction::Down => {
+            window.dispatch_keystroke(keystroke, cx);
+        }
+        KeyAction::Up => {
+            let event = PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke });
+            window.dispatch_event(event, cx);
+        }
+    }
+    Ok(())
+}
+
+/// Converts a [`RelayAction`] received from the dev-relay control channel
+/// into an accesskit [`ActionRequest`] suitable for [`gpui::Window::dispatch_a11y_action`].
+#[must_use]
+pub fn relay_action_to_request(action: &RelayAction) -> accesskit::ActionRequest {
+    let ak_action = match action.kind {
+        RelayActionKind::Click => accesskit::Action::Click,
+        RelayActionKind::Focus => accesskit::Action::Focus,
+        RelayActionKind::Blur => accesskit::Action::Blur,
+        RelayActionKind::Key => unreachable!("key actions use dispatch_key_action"),
     };
-    Some(RelayAction { node_id, kind })
+    accesskit::ActionRequest {
+        action: ak_action,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: accesskit::NodeId(action.node_id.expect("node_id required for a11y action")),
+        data: None,
+    }
+}
+
+fn parse_action(command: &Value) -> Option<RelayAction> {
+    let op = command.get("op")?.as_str()?;
+    match op {
+        "a11y_action" => {
+            let node_id = command.get("node_id")?.as_str()?.parse().ok()?;
+            let kind = match command.get("action")?.as_str()? {
+                "click" => RelayActionKind::Click,
+                "focus" => RelayActionKind::Focus,
+                "blur" => RelayActionKind::Blur,
+                _ => return None,
+            };
+            Some(RelayAction {
+                node_id: Some(node_id),
+                kind,
+                key: None,
+                key_action: None,
+            })
+        }
+        "key" => {
+            let key = command.get("key")?.as_str()?.to_string();
+            let key_action = match command.get("action")?.as_str()? {
+                "down" => KeyAction::Down,
+                "up" => KeyAction::Up,
+                _ => return None,
+            };
+            Some(RelayAction {
+                node_id: None,
+                kind: RelayActionKind::Key,
+                key: Some(key),
+                key_action: Some(key_action),
+            })
+        }
+        _ => None,
+    }
 }
 
 fn now_ms() -> u64 {
@@ -214,8 +344,38 @@ mod tests {
         assert_eq!(
             parse_action(&command),
             Some(RelayAction {
-                node_id: 42,
-                kind: RelayActionKind::Click
+                node_id: Some(42),
+                kind: RelayActionKind::Click,
+                key: None,
+                key_action: None,
+            })
+        );
+    }
+
+    #[test]
+    fn parses_key_down_command() {
+        let command = json!({"op": "key", "key": "ctrl-shift-a", "action": "down"});
+        assert_eq!(
+            parse_action(&command),
+            Some(RelayAction {
+                node_id: None,
+                kind: RelayActionKind::Key,
+                key: Some("ctrl-shift-a".to_string()),
+                key_action: Some(KeyAction::Down),
+            })
+        );
+    }
+
+    #[test]
+    fn parses_key_up_command() {
+        let command = json!({"op": "key", "key": "ctrl-shift-a", "action": "up"});
+        assert_eq!(
+            parse_action(&command),
+            Some(RelayAction {
+                node_id: None,
+                kind: RelayActionKind::Key,
+                key: Some("ctrl-shift-a".to_string()),
+                key_action: Some(KeyAction::Up),
             })
         );
     }

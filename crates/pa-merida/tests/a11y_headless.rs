@@ -1,0 +1,464 @@
+//! Headless a11y checks: the real views inside gpui's test platform, driven
+//! through the same window entry points dev-relay uses. No display, relay or
+//! daemon. Debug-only because `dev_relay` is.
+#![cfg(debug_assertions)]
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{
+    accesskit, AppContext, Entity, Keystroke, TestAppContext, VisualTestContext, WindowHandle,
+};
+use pa_merida::app_state::{AppMode, AppState, MessageSink, TranscriptRow, UiUpdate};
+use pa_merida::dev_relay::{
+    dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
+};
+use pa_merida::devforge::dead_seam;
+use pa_merida::devforge_panel::DevforgePanel;
+use pa_merida::merida_app::MeridaApp;
+use pa_merida::sidebar::SidebarView;
+use serde_json::Value;
+
+#[derive(Clone, Default)]
+struct RecordingSink(Rc<RefCell<Vec<String>>>);
+
+impl MessageSink for RecordingSink {
+    fn send_message(&mut self, text: &str) {
+        self.0.borrow_mut().push(text.to_owned());
+    }
+}
+
+/// One node of the debug a11y tree, as dev-relay would ship it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Node {
+    id: u64,
+    role: String,
+    label: String,
+}
+
+struct App {
+    window: WindowHandle<MeridaApp>,
+    state: Entity<AppState>,
+    sent: Rc<RefCell<Vec<String>>>,
+}
+
+fn open(cx: &mut TestAppContext) -> (App, &mut VisualTestContext) {
+    let sink = RecordingSink::default();
+    let sent = sink.0.clone();
+    let (app, cx) = open_with_sink(cx, Box::new(sink));
+    (App { sent, ..app }, cx)
+}
+
+fn open_with_sink(
+    cx: &mut TestAppContext,
+    sink: Box<dyn MessageSink>,
+) -> (App, &mut VisualTestContext) {
+    let (seam, _notices, _commands) = dead_seam();
+    cx.update(|app| {
+        gpui_kit::init(app);
+        gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, app);
+    });
+    let state = cx.new(|_| AppState::new("/test/daemon.sock"));
+    state.update(cx, |state, _| {
+        state.apply_update(UiUpdate::Ready, &mut || {});
+    });
+    let window = cx.add_window({
+        let state = state.clone();
+        move |window, cx| {
+            let devforge = cx.new(|_| DevforgePanel::new(seam.handle.clone()));
+            let sidebar = cx.new(|cx| SidebarView::from_forest(&[], cx));
+            MeridaApp::new(state, devforge, sidebar, sink, window, cx)
+        }
+    });
+    let cx = VisualTestContext::from_window(*window, cx).into_mut();
+    cx.run_until_parked();
+    (
+        App {
+            window,
+            state,
+            sent: Rc::default(),
+        },
+        cx,
+    )
+}
+
+/// The tree dev-relay's pump would post: force a11y on, draw, dump.
+fn nodes(cx: &mut VisualTestContext) -> Vec<Node> {
+    cx.update(|window, _| {
+        window.force_a11y_active();
+        window.refresh();
+    });
+    cx.run_until_parked();
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("a11y tree after a drawn frame");
+    let tree: Value = serde_json::from_str(&json).expect("tree json");
+    tree["nodes"]
+        .as_object()
+        .expect("nodes map")
+        .values()
+        .map(|node| Node {
+            id: node["accesskit_id"]
+                .as_str()
+                .and_then(|id| id.parse().ok())
+                .unwrap_or_default(),
+            role: node["aria"]["role"].as_str().unwrap_or_default().to_owned(),
+            label: node["aria"]["label"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        })
+        .collect()
+}
+
+fn find(nodes: &[Node], role: &str, label: &str) -> Option<Node> {
+    nodes
+        .iter()
+        .find(|n| n.role == role && n.label == label)
+        .cloned()
+}
+
+fn relay_action(node: &Node, kind: RelayActionKind) -> accesskit::ActionRequest {
+    relay_action_to_request(&RelayAction {
+        node_id: Some(node.id),
+        kind,
+        key: None,
+        key_action: None,
+    })
+}
+
+#[gpui::test]
+fn chat_tree_names_the_composer_and_the_transcript(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    let nodes = nodes(cx);
+    let found = (
+        find(&nodes, "TextInput", "Message").is_some(),
+        find(&nodes, "List", "Transcript").is_some(),
+    );
+    assert_eq!(found, (true, true), "tree: {nodes:#?}");
+}
+
+#[gpui::test]
+fn clicking_the_composer_then_typing_and_enter_sends_and_lists_the_message(
+    cx: &mut TestAppContext,
+) {
+    let (app, cx) = open(cx);
+    let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&composer, RelayActionKind::Click), app);
+    });
+    cx.simulate_input("hello from idle");
+    cx.simulate_keystrokes("enter");
+
+    assert_eq!(*app.sent.borrow(), vec!["hello from idle".to_owned()]);
+    let rows = app
+        .state
+        .read_with(cx, |state, _| state.transcript().to_vec());
+    assert_eq!(
+        rows,
+        vec![TranscriptRow::User {
+            text: "hello from idle".to_owned()
+        }]
+    );
+    let nodes = nodes(cx);
+    assert!(
+        find(&nodes, "ListItem", "hello from idle").is_some(),
+        "tree: {nodes:#?}"
+    );
+}
+
+#[gpui::test]
+fn ctrl_t_through_dispatch_keystroke_toggles_the_tasklist(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    cx.update(|window, app| {
+        window.dispatch_keystroke(Keystroke::parse("ctrl-t").expect("keystroke"), app)
+    });
+    let mode = app.state.read_with(cx, |state, _| state.mode());
+    assert_eq!(mode, AppMode::Tasklist);
+}
+
+#[gpui::test]
+fn status_bar_exposes_the_connection_state(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    let nodes = nodes(cx);
+    let label = "Status: Disconnected, socket: /test/daemon.sock";
+    assert!(find(&nodes, "Status", label).is_some(), "tree: {nodes:#?}");
+}
+
+/// The pump's own dispatch path (`dispatch_actions`), as used with dev-relay.
+#[gpui::test]
+fn relay_click_opens_the_settings_menu(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    let button = find(&nodes(cx), "Button", "Settings menu").expect("settings button");
+    dispatch_actions(
+        app.window,
+        &[RelayAction {
+            node_id: Some(button.id),
+            kind: RelayActionKind::Click,
+            key: None,
+            key_action: None,
+        }],
+        cx,
+    )
+    .expect("dispatch");
+    let nodes = nodes(cx);
+    assert!(
+        find(&nodes, "Button", "Settings menu, open").is_some(),
+        "tree: {nodes:#?}"
+    );
+}
+
+/// Presses a key through the pump's own dispatch path (`dispatch_actions`).
+fn press(app: &App, cx: &mut VisualTestContext, key: &str) {
+    let action = |key_action| RelayAction {
+        node_id: None,
+        kind: RelayActionKind::Key,
+        key: Some(key.to_owned()),
+        key_action: Some(key_action),
+    };
+    dispatch_actions(
+        app.window,
+        &[action(KeyAction::Down), action(KeyAction::Up)],
+        cx,
+    )
+    .expect("dispatch");
+}
+
+fn has(cx: &mut VisualTestContext, role: &str, label: &str) -> bool {
+    find(&nodes(cx), role, label).is_some()
+}
+
+#[gpui::test]
+fn ctrl_p_opens_the_view_picker_and_escape_closes_it(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    press(&app, cx, "ctrl-p");
+    let opened = (
+        has(cx, "Group", "view-picker"),
+        has(cx, "TextInput", "vp-query"),
+        has(cx, "List", "vp-results"),
+    );
+    assert_eq!(opened, (true, true, true), "tree: {:#?}", nodes(cx));
+    press(&app, cx, "escape");
+    assert!(!has(cx, "Group", "view-picker"));
+}
+
+#[gpui::test]
+fn ctrl_t_shows_and_hides_the_tasklist_group(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    press(&app, cx, "ctrl-t");
+    assert!(has(cx, "Group", "tasklist"), "tree: {:#?}", nodes(cx));
+    press(&app, cx, "ctrl-t");
+    assert!(!has(cx, "Group", "tasklist"));
+}
+
+#[gpui::test]
+fn ctrl_comma_opens_the_settings_menu(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    press(&app, cx, "ctrl-,");
+    assert!(has(cx, "Menu", "settings-menu"), "tree: {:#?}", nodes(cx));
+}
+
+#[gpui::test]
+fn the_sidebar_is_a_named_tree(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    assert!(has(cx, "Tree", "sidebar"), "tree: {:#?}", nodes(cx));
+}
+
+#[gpui::test]
+fn busy_shows_thinking_and_send_error_shows_an_alert_with_dismiss(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    app.state.update(cx, |state, _| {
+        state.apply_update(UiUpdate::Busy(true), &mut || {});
+        state.apply_update(
+            UiUpdate::Error("Message could not be sent".to_owned()),
+            &mut || {},
+        );
+    });
+    cx.run_until_parked();
+    let nodes = nodes(cx);
+    let found = (
+        find(&nodes, "Label", "Thinking").is_some(),
+        find(&nodes, "Alert", "Message could not be sent").is_some(),
+        find(&nodes, "Button", "Dismiss").is_some(),
+    );
+    assert_eq!(found, (true, true, true), "tree: {nodes:#?}");
+}
+
+#[gpui::test]
+fn relay_key_presses_type_into_the_composer_and_send(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    for key in ["h", "i", "enter"] {
+        press(&app, cx, key);
+    }
+    assert_eq!(*app.sent.borrow(), vec!["hi".to_owned()]);
+}
+
+/// A stub daemon (`pa-merida-stubd`) playing one script, with the real wiring
+/// connected to it. Still no display and no relay.
+struct Stub {
+    child: std::process::Child,
+    log: std::path::PathBuf,
+    ui: tokio::sync::mpsc::UnboundedReceiver<UiUpdate>,
+    _runtime: tokio::runtime::Runtime,
+    _dir: tempfile::TempDir,
+}
+
+impl Drop for Stub {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Stub {
+    fn frames(&self, direction: &str) -> Vec<Value> {
+        std::fs::read_to_string(&self.log)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|record| record["direction"] == direction)
+            .map(|record| record["frame"].clone())
+            .collect()
+    }
+
+    fn received_prompts(&self) -> usize {
+        self.frames("received")
+            .iter()
+            .filter(|frame| frame["command"]["type"] == "prompt")
+            .count()
+    }
+
+    fn sent_event_types(&self) -> Vec<String> {
+        self.frames("sent")
+            .iter()
+            .filter_map(|frame| frame["event"]["type"].as_str().map(str::to_owned))
+            .collect()
+    }
+}
+
+fn open_with_stub<'a>(cx: &'a mut TestAppContext, script: &str) -> (App, Stub, &'a mut VisualTestContext) {
+    use std::io::BufRead;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let socket = dir.path().join("daemon.sock");
+    let log = dir.path().join("events.jsonl");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_pa-merida-stubd"))
+        .args(["--script"])
+        .arg(format!("{}/fixtures/stubd/{script}.json", env!("CARGO_MANIFEST_DIR")))
+        .args(["--socket"])
+        .arg(&socket)
+        .args(["--log"])
+        .arg(&log)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn stubd");
+    let mut ready = String::new();
+    std::io::BufReader::new(child.stdout.take().expect("stdout"))
+        .read_line(&mut ready)
+        .expect("stubd ready line");
+    assert_eq!(ready.trim(), "ready");
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (devforge_seam, _notices, _commands) = dead_seam();
+    let (sink, ui) = pa_merida::wiring::launch(runtime.handle(), socket, devforge_seam);
+    let (app, cx) = open_with_sink(cx, Box::new(sink));
+    (
+        app,
+        Stub {
+            child,
+            log,
+            ui,
+            _runtime: runtime,
+            _dir: dir,
+        },
+        cx,
+    )
+}
+
+/// Applies daemon updates to the state until `done` holds (5 s cap).
+fn wait_for(
+    app: &App,
+    stub: &mut Stub,
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&Stub, &mut VisualTestContext) -> bool,
+) {
+    for _ in 0..100 {
+        while let Ok(update) = stub.ui.try_recv() {
+            app.state.update(cx, |state, _| state.apply_update(update, &mut || {}));
+        }
+        cx.run_until_parked();
+        if done(stub, cx) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("timed out waiting for {what}; tree: {:#?}", nodes(cx));
+}
+
+fn attach(app: &App, stub: &mut Stub, cx: &mut VisualTestContext) {
+    wait_for(app, stub, cx, "attach", |stub, _| {
+        stub.frames("received")
+            .iter()
+            .any(|frame| frame["command"]["type"] == "get_rlm_children")
+    });
+}
+
+fn send(app: &App, cx: &mut VisualTestContext) {
+    for key in ["g", "o", "enter"] {
+        press(app, cx, key);
+    }
+}
+
+fn dismiss(cx: &mut VisualTestContext) {
+    let button = find(&nodes(cx), "Button", "Dismiss").expect("Dismiss button");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&button, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn stub_busy_reject_shows_the_could_not_be_sent_alert(cx: &mut TestAppContext) {
+    let (app, mut stub, cx) = open_with_stub(cx, "busy-reject");
+    attach(&app, &mut stub, cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "rejection alert", |_, cx| {
+        has(cx, "Alert", "Message could not be sent")
+    });
+    assert_eq!((stub.received_prompts(), stub.sent_event_types()), (1, vec![]));
+}
+
+#[gpui::test]
+fn stub_turn_error_shows_an_error_alert_that_dismisses(cx: &mut TestAppContext) {
+    let (app, mut stub, cx) = open_with_stub(cx, "turn-error");
+    attach(&app, &mut stub, cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "error alert", |_, cx| has(cx, "Alert", "Error"));
+    assert_eq!(stub.sent_event_types(), vec!["turn_started", "turn_end"]);
+    dismiss(cx);
+    assert!(!has(cx, "Alert", "Error"));
+    assert!(has(cx, "TextInput", "Message"));
+}
+
+#[gpui::test]
+fn stub_error_then_ok_lets_the_user_retry(cx: &mut TestAppContext) {
+    let (app, mut stub, cx) = open_with_stub(cx, "error-then-ok");
+    attach(&app, &mut stub, cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "first send alert", |_, cx| {
+        has(cx, "Alert", "Message could not be sent")
+    });
+    dismiss(cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "second turn end", |stub, _| {
+        stub.sent_event_types().contains(&"turn_end".to_owned())
+    });
+    assert_eq!(
+        (stub.received_prompts(), has(cx, "Alert", "Message could not be sent")),
+        (2, false)
+    );
+}

@@ -21,13 +21,13 @@ fn row_element(index: usize, row: &TranscriptRow) -> AnyElement {
         TranscriptRow::Assistant { text } => ("assistant".to_owned(), text.clone(), TEXT),
         TranscriptRow::Tool { name, text } => (name.clone(), text.clone(), TOOL_TEXT),
     };
-    // Truncate long text so the aria label stays concise.
+    // Label is the message text (truncated to stay concise); the speaker is the description.
     let preview: String = text.chars().take(120).collect();
-    let aria = format!("{speaker}: {preview}");
     div()
         .id(format!("row-{index}"))
         .role(Role::ListItem)
-        .aria_label(aria)
+        .aria_label(preview)
+        .aria_description(speaker.clone())
         .flex()
         .gap_2()
         .text_size(px(13.0))
@@ -79,7 +79,7 @@ impl Render for TranscriptView {
         div()
             .id("transcript")
             .role(Role::List)
-            .aria_label("Conversation transcript")
+            .aria_label("Transcript")
             .track_scroll(&scroll_handle)
             .flex_1()
             .w(relative(1.0))

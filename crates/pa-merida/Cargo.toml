@@ -7,22 +7,29 @@ license.workspace = true
 [lib]
 path = "src/lib.rs"
 
+# Debug-only stub daemon for deterministic Gherkin scenarios.
+[[bin]]
+name = "pa-merida-stubd"
+path = "src/bin/stubd.rs"
+
 [dependencies]
 pa-types = { workspace = true }
 pa-daemon = { workspace = true }
 anyhow = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 # gpui-unofficial fork (same rev as pa-gpui-good)
-gpui = { package = "gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb", features = ["wgpu"] }
-gpui_platform = { package = "gpui-platform-gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui = { package = "gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959", features = ["wgpu"] }
+gpui_platform = { package = "gpui-platform-gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
 # gpui-kit (same rev as pa-gpui-good)
-gpui-kit = { git = "https://github.com/fluid-notion-labs/gpui-kit", rev = "f05617b3f6fd0a5925337d7eeaaa8a72160026ff" }
+gpui-kit = { git = "https://github.com/fluid-notion-labs/gpui-kit", rev = "2950f4e9978923bfa484f8700b5d2d9e45db7ba7" }
 chronicle-tree = { workspace = true }
 devforge-core = { workspace = true, default-features = false }
 
 [dev-dependencies]
+gpui = { package = "gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959", features = ["wgpu", "test-support"] }
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 

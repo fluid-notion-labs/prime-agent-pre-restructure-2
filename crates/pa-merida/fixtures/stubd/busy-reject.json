@@ -1,0 +1,25 @@
+{
+  "description": "Session is mid-turn; prompt command is rejected with success:false",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "working"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": false,
+      "error": "Agent is already processing."
+    },
+    {
+      "success": true
+    }
+  ],
+  "events": []
+}

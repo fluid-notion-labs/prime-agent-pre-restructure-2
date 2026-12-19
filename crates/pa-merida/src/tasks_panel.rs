@@ -126,7 +126,7 @@ impl TasksPanel {
         let mut rows = div()
             .id("task-list")
             .role(Role::List)
-            .aria_label("Subagent tasks")
+            .aria_label("tasklist")
             .flex()
             .flex_col()
             .w(px(340.0))
@@ -165,14 +165,7 @@ impl TasksPanel {
             let indent = if is_child { px(24.0) } else { px(12.0) };
             let row_bg = if is_selected { ROW_SEL } else { ROW_BG };
 
-            let status_str = match task.status {
-                TaskStatus::Running => "running",
-                TaskStatus::Completed => "completed",
-                TaskStatus::Error => "error",
-                TaskStatus::Cancelled => "cancelled",
-                TaskStatus::Unknown => "unknown",
-            };
-            let row_aria = format!("{}: {}", task.name, status_str);
+            let row_aria = task.name.clone();
             let row = div()
                 .id(format!("task-row-{display_idx}"))
                 .role(Role::ListItem)
@@ -288,6 +281,9 @@ impl Render for TasksPanel {
             .size_full()
             .flex()
             .bg(rgb(BG))
+            .id("tasks-panel")
+            .role(Role::Group)
+            .aria_label("tasklist")
             .child(self.render_tree(cx))
             .child(div().w(px(1.0)).h_full().bg(rgb(0x26_26_2e)))
             .child(self.render_detail(cx))

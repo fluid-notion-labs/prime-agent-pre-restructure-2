@@ -1,0 +1,48 @@
+{
+  "description": "First prompt rejected, second accepted; then turn_started + turn_end without error",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": false,
+      "error": "Agent is already processing."
+    },
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 100,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "turn_started"
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 800,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "turn_end"
+        }
+      }
+    }
+  ]
+}

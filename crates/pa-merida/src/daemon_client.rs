@@ -341,7 +341,13 @@ impl DaemonClient {
 
     /// Queue a user prompt on the session (follow-up when it is mid-turn).
     /// A daemon rejection comes back as an error.
-    pub async fn send_prompt(&self, active_session_id: &str, text: &str) -> Result<()> {
+    /// Set `queue_if_busy` to `false` to get a hard rejection when the agent is mid-turn.
+    pub async fn send_prompt(
+        &self,
+        active_session_id: &str,
+        text: &str,
+        queue_if_busy: bool,
+    ) -> Result<()> {
         let response = self
             .request(DaemonCommand::Prompt {
                 id: None,
@@ -351,7 +357,7 @@ impl DaemonClient {
                     content: None,
                     images: None,
                     streaming_behavior: Some(StreamingBehavior::FollowUp),
-                    queue_if_busy: Some(true),
+                    queue_if_busy: Some(queue_if_busy),
                     expand_prompt_templates: None,
                     source: None,
                     agent_message_id: None,

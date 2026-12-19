@@ -65,6 +65,12 @@ async fn run(
     let Some((client, events, session)) = discover_session(client, events).await else {
         return;
     };
+    #[cfg(debug_assertions)]
+    if let Ok(ms_str) = std::env::var("PA_MERIDA_SLOW_ATTACH_MS") {
+        if let Ok(ms) = ms_str.parse::<u64>() {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        }
+    }
     let _ = ui.send(UiUpdate::Status(ConnectionStatus::Connected {
         session: session.clone(),
     }));
@@ -142,9 +148,31 @@ async fn pump(
 ) {
     let mut model = TranscriptModel::default();
     // Initial tasks fetch: get the subagent children for the tasklist view.
+    // cfg(debug_assertions): PA_MERIDA_TASK_FIXTURE overrides with a fixture JSON file.
     {
-        let children_data = client.get_rlm_children(&session).await;
-        let tasks = match children_data {
+        #[cfg(debug_assertions)]
+        let tasks = if let Ok(fixture_path) = std::env::var("PA_MERIDA_TASK_FIXTURE") {
+            match std::fs::read_to_string(&fixture_path)
+                .map_err(|e| anyhow::anyhow!("{e}"))
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).map_err(Into::into))
+            {
+                Ok(data) => TaskItem::from_children_response(&data),
+                Err(e) => {
+                    eprintln!("pa-merida: PA_MERIDA_TASK_FIXTURE read failed: {e:#}");
+                    Vec::new()
+                }
+            }
+        } else {
+            match client.get_rlm_children(&session).await {
+                Ok(data) => TaskItem::from_children_response(&data),
+                Err(e) => {
+                    eprintln!("pa-merida: get_rlm_children: {e:#}");
+                    Vec::new()
+                }
+            }
+        };
+        #[cfg(not(debug_assertions))]
+        let tasks = match client.get_rlm_children(&session).await {
             Ok(data) => TaskItem::from_children_response(&data),
             Err(e) => {
                 eprintln!("pa-merida: get_rlm_children: {e:#}");
@@ -176,7 +204,7 @@ async fn pump(
                             }
                         }
                     }
-                    if let Some(update) = wire_update(&mut model, &event) {
+                    for update in wire_update(&mut model, &event) {
                         let _ = ui.send(update);
                     }
                 }
@@ -188,7 +216,7 @@ async fn pump(
                     let ui = ui.clone();
                     tokio::spawn(async move {
                         if let Err(error) =
-                            sender.send_prompt(&session, &format!("[devforge] {notice}")).await
+                            sender.send_prompt(&session, &format!("[devforge] {notice}"), true).await
                         {
                             eprintln!("pa-merida: devforge notice send failed: {error:#}");
                             let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
@@ -200,13 +228,19 @@ async fn pump(
                 None => return,
                 Some(text) => {
                     debug!(session = %session, chars = text.len(), "composer send");
+                    let _ = ui.send(UiUpdate::Busy(true));
                     let sender = client.clone();
                     let session = session.clone();
                     let ui = ui.clone();
+                    #[cfg(debug_assertions)]
+                    let queue_if_busy =
+                        std::env::var("PA_MERIDA_REJECT_BUSY").as_deref() != Ok("1");
+                    #[cfg(not(debug_assertions))]
+                    let queue_if_busy = true;
                     tokio::spawn(async move {
-                        if let Err(error) = sender.send_prompt(&session, &text).await {
+                        if let Err(error) = sender.send_prompt(&session, &text, queue_if_busy).await {
                             eprintln!("pa-merida: send failed: {error:#}");
-                            let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
+                            let _ = ui.send(UiUpdate::Error("Message could not be sent".to_owned()));
                         }
                     });
                 }
@@ -240,18 +274,37 @@ fn assistant_text(event: &Value) -> Option<(String, String)> {
     (!text.is_empty()).then_some((id, text))
 }
 
-/// Demux one wire event into a transcript update; `None` when nothing the
-/// transcript renders happened.
-fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Option<UiUpdate> {
+/// Demux one wire event into UI updates; empty when nothing the UI
+/// renders happened. `agent_start` and `agent_end` bracket the busy state.
+fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Vec<UiUpdate> {
     match event {
-        DaemonEvent::SnapshotChunk { messages, .. } => model
-            .fill_snapshot(messages)
-            .then(|| UiUpdate::Rows(rows(model))),
-        DaemonEvent::SessionEvent { event, .. } => model
-            .apply_event(event)
-            .then(|| UiUpdate::Rows(rows(model))),
-        DaemonEvent::DaemonClosing { .. } => Some(UiUpdate::Status(ConnectionStatus::Disconnected)),
-        DaemonEvent::Other(_) => None,
+        DaemonEvent::SnapshotChunk { messages, .. } => {
+            if model.fill_snapshot(messages) {
+                vec![UiUpdate::Rows(rows(model))]
+            } else {
+                Vec::new()
+            }
+        }
+        DaemonEvent::SessionEvent { event, .. } => {
+            let mut updates = Vec::new();
+            if model.apply_event(event) {
+                updates.push(UiUpdate::Rows(rows(model)));
+            }
+            match event.get("type").and_then(Value::as_str) {
+                Some("agent_start") => updates.push(UiUpdate::Busy(true)),
+                Some("agent_end") => updates.push(UiUpdate::Busy(false)),
+                Some("turn_end") => {
+                    if event.get("error").and_then(Value::as_str).is_some() {
+                        updates.push(UiUpdate::Error("Error".to_owned()));
+                        updates.push(UiUpdate::Busy(false));
+                    }
+                }
+                _ => {}
+            }
+            updates
+        }
+        DaemonEvent::DaemonClosing { .. } => vec![UiUpdate::Status(ConnectionStatus::Disconnected)],
+        DaemonEvent::Other(_) => Vec::new(),
     }
 }
 
@@ -364,9 +417,11 @@ mod tests {
                             .await
                             .expect("write frame");
                     }
-                    if !keep_alive_after_attach {
-                        break;
-                    }
+                } else if attached && !keep_alive_after_attach {
+                    // The pump's first post-attach request (`get_rlm_children`) is
+                    // answered above; close only after it so the pump never waits
+                    // on a dead socket.
+                    break;
                 }
             }
         });
@@ -421,10 +476,15 @@ mod tests {
             "event": { "type": "message", "message": { "role": "assistant",
                 "content": [{ "type": "text", "text": "hello" }] } }
         });
+        let agent_end = json!({
+            "type": "session_event",
+            "activeSessionId": "abc",
+            "event": { "type": "agent_end" }
+        });
         let (socket_path, _prompts) = serve_scripted(
             dir.path(),
             json!({ "sessions": [{ "id": "s1", "activeSessionId": "abc" }] }),
-            vec![snapshot, event],
+            vec![snapshot, event, agent_end],
             false,
         )
         .await;
@@ -436,6 +496,7 @@ mod tests {
 
         let mut statuses = Vec::new();
         let mut rows = Vec::new();
+        let mut busy = Vec::new();
         loop {
             let update = tokio::time::timeout(Duration::from_secs(2), ui_rx.recv()).await;
             match update {
@@ -447,6 +508,7 @@ mod tests {
                     }
                 }
                 Ok(Some(UiUpdate::Rows(new_rows))) => rows = new_rows,
+                Ok(Some(UiUpdate::Busy(now_busy))) => busy.push(now_busy),
                 Ok(Some(UiUpdate::Tasks(_))) | Ok(Some(UiUpdate::Ready)) => {}
                 _ => break,
             }
@@ -474,6 +536,7 @@ mod tests {
                 },
             ]
         );
+        assert_eq!(busy, vec![false], "agent_end ends the busy state");
     }
 
     #[tokio::test]
@@ -544,14 +607,15 @@ mod tests {
         tokio::spawn(run(socket_path, ui, outbox_rx, seam));
 
         notices.send("build: idle -> compiling".to_owned()).unwrap();
-        let envelope = tokio::time::timeout(Duration::from_secs(2), prompts.recv())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            envelope.pointer("/command/type").and_then(Value::as_str),
-            Some("prompt")
-        );
+        let envelope = loop {
+            let envelope = tokio::time::timeout(Duration::from_secs(2), prompts.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            if envelope.pointer("/command/type").and_then(Value::as_str) == Some("prompt") {
+                break envelope;
+            }
+        };
         assert_eq!(
             envelope.pointer("/command/message").and_then(Value::as_str),
             Some("[devforge] build: idle -> compiling")

@@ -224,6 +224,8 @@ pub struct AppState {
     picker_selected: usize,
     /// Last send error from the wiring task; shown in the status bar.
     send_error: Option<String>,
+    /// Whether the agent is currently processing a turn (waiting for response).
+    busy: bool,
     /// Scroll position for the transcript — shared between [`TranscriptView`] and [`Composer`].
     transcript_scroll: ScrollHandle,
 }
@@ -244,6 +246,7 @@ impl AppState {
             picker_query: String::new(),
             picker_selected: 0,
             send_error: None,
+            busy: false,
             transcript_scroll: ScrollHandle::default(),
         }
     }
@@ -480,13 +483,37 @@ impl AppState {
                 self.send_error = Some(msg);
                 notify();
             }
+            UiUpdate::Busy(busy) => {
+                if self.busy != busy {
+                    self.busy = busy;
+                    notify();
+                }
+            }
         }
+    }
+
+    /// Clear the last send error (dismiss action).
+    pub fn clear_send_error(&mut self) {
+        self.send_error = None;
     }
 
     /// Last send error, if any.
     #[must_use]
     pub fn send_error(&self) -> Option<&str> {
         self.send_error.as_deref()
+    }
+
+    /// Whether the agent is currently processing a turn.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    /// Set the busy state.
+    pub fn set_busy(&mut self, busy: bool) {
+        if self.busy != busy {
+            self.busy = busy;
+        }
     }
 }
 
@@ -501,6 +528,8 @@ pub enum UiUpdate {
     Ready,
     /// A send attempt failed; show without disconnecting.
     Error(String),
+    /// Agent busy state changed (thinking/processing).
+    Busy(bool),
 }
 
 #[cfg(test)]

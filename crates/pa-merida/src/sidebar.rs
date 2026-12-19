@@ -14,7 +14,9 @@ use std::rc::Rc;
 
 use anyhow::Result;
 use chronicle_tree::Stage;
-use gpui::{div, prelude::*, px, rgb, rgba, Context, Div, Entity, SharedString, Styled, Window};
+use gpui::{
+    div, prelude::*, px, rgb, rgba, Context, Div, Entity, Role, SharedString, Styled, Window,
+};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{TreeEntry, TreeItem, TreeState};
 use gpui_kit::component::list::ListItem;
@@ -90,6 +92,9 @@ impl Render for SidebarView {
             .border_r_1()
             .border_color(cx.theme().border)
             .text_size(px(12.0))
+            .id("sidebar")
+            .role(Role::Tree)
+            .aria_label("sidebar")
             .child(
                 div()
                     .px_3()
