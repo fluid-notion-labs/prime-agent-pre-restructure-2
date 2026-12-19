@@ -5717,6 +5717,7 @@ dependencies = [
  "gpui-unofficial",
  "pa-daemon",
  "pa-types",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
