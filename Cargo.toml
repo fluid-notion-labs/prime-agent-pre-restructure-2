@@ -56,6 +56,7 @@ ztracing-macro-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/g
 # stanza only intercepts crates.io-sourced deps. Mirror the vendored paths
 # under the git URL too (same recipe as nursery/gpui-bevy-spike) so the
 # graph never mixes vendored and git copies of the fork crates.
+
 [workspace.package]
 version = "0.10.10"
 edition = "2021"

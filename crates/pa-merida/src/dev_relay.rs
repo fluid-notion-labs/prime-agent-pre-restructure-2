@@ -9,7 +9,7 @@ use std::net::TcpStream;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui::{App, Render, WindowHandle};
+use gpui::{App, Render, WindowHandle, accesskit};
 use serde_json::{json, Value};
 
 const BIN: &str = "pa-merida";
@@ -143,11 +143,37 @@ pub fn spawn_pump<V: Render + 'static>(cx: &mut App, window_handle: WindowHandle
             Ok(None) => {}
             Err(_) => break,
         }
-        for action in relay.take_actions() {
-            tracing::info!("dev-relay a11y action received: {action:?}");
+        let pending = relay.take_actions();
+        if !pending.is_empty() {
+            let _ = window_handle.update(cx, |_, window, cx| {
+                for action in &pending {
+                    window.dispatch_a11y_action(relay_action_to_request(action), cx);
+                }
+                tracing::info!(
+                    "dev-relay dispatched {} a11y action(s): {:?}",
+                    pending.len(),
+                    pending,
+                );
+            });
         }
     })
     .detach();
+}
+
+/// Converts a [`RelayAction`] received from the dev-relay control channel
+/// into an accesskit [`ActionRequest`] suitable for [`gpui::Window::dispatch_a11y_action`].
+fn relay_action_to_request(action: &RelayAction) -> accesskit::ActionRequest {
+    let ak_action = match action.kind {
+        RelayActionKind::Click => accesskit::Action::Click,
+        RelayActionKind::Focus => accesskit::Action::Focus,
+        RelayActionKind::Blur => accesskit::Action::Blur,
+    };
+    accesskit::ActionRequest {
+        action: ak_action,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: accesskit::NodeId(action.node_id),
+        data: None,
+    }
 }
 
 fn parse_action(command: &Value) -> Option<RelayAction> {
