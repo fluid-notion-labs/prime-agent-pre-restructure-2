@@ -39,7 +39,7 @@ BIN_DIR=/tmp/test PA_RELEASES_DIR=/tmp/releases ./install-dev.sh --dry-run --for
 
 ## Release Channels
 
-Channels are symlinks under `$PA_RELEASES_DIR` (default `/mnt/sdb1/releases/prime-agent`):
+Channels are symlinks under `$PA_RELEASES_DIR` (set by `PA_RELEASES_DIR` or `~/.config/prime-agent/releases-dir`):
 
 - `next-release` → latest all-features build
 - `release` → last promoted build

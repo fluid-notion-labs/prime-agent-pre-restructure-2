@@ -28,7 +28,7 @@ Installs from `target/release` to `~/.local/bin`.
 | `--promote <dir>` | Set `$PA_RELEASES_DIR/release` → named dated directory |
 | `BIN_DIR` | Install destination (default: `~/.local/bin`) |
 | `CARGO_TARGET_DIR` | Cargo target dir (default: `$REPO/target`) |
-| `PA_RELEASES_DIR` | Release channel root (default: `/mnt/sdb1/releases/prime-agent`) |
+| `PA_RELEASES_DIR` | Release channel root (required; or the path in `~/.config/prime-agent/releases-dir`) |
 
 ## Release Channels
 

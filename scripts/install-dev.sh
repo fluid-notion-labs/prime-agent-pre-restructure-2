@@ -2,18 +2,18 @@
 # Install prime-agent binaries to ~/.local/bin (or BIN_DIR).
 # Default: install from pre-built target/release. Use --build to build first.
 # Use --channel to install from a named release channel (skips archive step).
-# Use --promote to point the `release` symlink at a dated directory.
+# Use --promote to point the `current` symlink at a dated directory.
 #
 # Usage: ./install-dev.sh [--build] [--force] [--dry-run] [--channel <name>] [--promote <dir>]
 #   --build          run `cargo build --release --locked` before installing
 #   --force          install even when a live daemon/session is detected
 #   --dry-run        print what would happen; change nothing
-#   --channel <name> install from $PA_RELEASES_DIR/<name>/ (e.g. next-release, release)
-#   --promote <dir>  set $PA_RELEASES_DIR/release -> <dir> (dir must contain the 3 binaries)
+#   --channel <name> install from $PA_RELEASES_DIR/<name>/ (e.g. next, current)
+#   --promote <dir>  set $PA_RELEASES_DIR/current -> <dir> (dir must contain the 3 binaries)
 #
 # Env overrides:
 #   CARGO_TARGET_DIR   alternate Cargo target dir (default: $REPO/target)
-#   PA_RELEASES_DIR    backup/archive root (default: /mnt/sdb1/releases/prime-agent)
+#   PA_RELEASES_DIR    backup/archive root (required; or path in ~/.config/prime-agent/releases-dir)
 #   BIN_DIR            install destination (default: ~/.local/bin)
 
 set -euo pipefail
@@ -23,7 +23,16 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/target}"
 RELEASE_DIR="$TARGET_DIR/release"
-PA_RELEASES_DIR="${PA_RELEASES_DIR:-/mnt/sdb1/releases/prime-agent}"
+# Releases dir: $PA_RELEASES_DIR, else the path in ~/.config/prime-agent/releases-dir.
+if [ -z "${PA_RELEASES_DIR:-}" ]; then
+  _cfg="${XDG_CONFIG_HOME:-$HOME/.config}/prime-agent/releases-dir"
+  [ -f "$_cfg" ] && PA_RELEASES_DIR="$(head -n 1 "$_cfg")"
+fi
+if [ -z "${PA_RELEASES_DIR:-}" ] || [ ! -d "$PA_RELEASES_DIR" ]; then
+  echo "ERROR: releases dir not set. Set PA_RELEASES_DIR or write the path to" >&2
+  echo "       ${XDG_CONFIG_HOME:-$HOME/.config}/prime-agent/releases-dir" >&2
+  exit 1
+fi
 
 DO_BUILD=0
 FORCE=0
@@ -59,7 +68,7 @@ dry() {
   fi
 }
 
-# ── 0. --promote: set release symlink, then exit ───────────────────────────
+# ── 0. --promote: set current symlink, then exit ───────────────────────────
 if [ -n "$PROMOTE" ]; then
   TARGET_PATH="$PA_RELEASES_DIR/$PROMOTE"
   if [ ! -d "$TARGET_PATH" ]; then
@@ -72,12 +81,12 @@ if [ -n "$PROMOTE" ]; then
       exit 1
     fi
   done
-  echo "Promoting $PROMOTE to release channel..."
+  echo "Promoting $PROMOTE to current channel..."
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] ln -sfn $TARGET_PATH $PA_RELEASES_DIR/release"
+    echo "[dry-run] ln -sfn $PROMOTE $PA_RELEASES_DIR/current"
   else
-    ln -sfn "$TARGET_PATH" "$PA_RELEASES_DIR/release"
-    echo "Done. $PA_RELEASES_DIR/release -> $TARGET_PATH"
+    ln -sfn "$PROMOTE" "$PA_RELEASES_DIR/current"
+    echo "Done. $PA_RELEASES_DIR/current -> $PROMOTE"
   fi
   exit 0
 fi
@@ -235,9 +244,9 @@ if [ -z "$CHANNEL" ]; then
 
   # LATEST symlink
   if [ "$DRY_RUN" -eq 0 ]; then
-    ln -sfn "$DATE_DIR" "$PA_RELEASES_DIR/LATEST"
+    ln -sfn "$(basename "$DATE_DIR")" "$PA_RELEASES_DIR/LATEST"
   else
-    echo "[dry-run] ln -sfn $DATE_DIR $PA_RELEASES_DIR/LATEST"
+    echo "[dry-run] ln -sfn $(basename "$DATE_DIR") $PA_RELEASES_DIR/LATEST"
   fi
 fi
 

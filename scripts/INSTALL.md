@@ -28,14 +28,14 @@ Installs pre-built prime-agent binaries to `~/.local/bin` from `target/release`.
 | `--promote <dir>` | Set `$PA_RELEASES_DIR/release` symlink to the named dated directory (must contain all 3 binaries) |
 | `BIN_DIR` | Install destination (default: `~/.local/bin`) |
 | `CARGO_TARGET_DIR` | Cargo target dir (default: `$REPO/target`) |
-| `PA_RELEASES_DIR` | Release channel root (default: `/mnt/sdb1/releases/prime-agent`) |
+| `PA_RELEASES_DIR` | Release channel root (required; or the path in `~/.config/prime-agent/releases-dir`) |
 
 ## Release channels
 
 Channels are symlinks under `$PA_RELEASES_DIR`:
 
-- `next-release` → latest build from the tip of `all-features`
-- `release` → last explicitly promoted build (may not exist yet)
+- `next` → latest build from the tip of `release/next`
+- `current` → last explicitly promoted build (may not exist yet)
 
 Install from a channel (verifies sha256, no re-archive):
 
