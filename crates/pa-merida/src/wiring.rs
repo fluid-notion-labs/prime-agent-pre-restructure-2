@@ -286,11 +286,6 @@ fn wire_update(model: &mut TranscriptModel, event: &DaemonEvent) -> Vec<UiUpdate
             }
         }
         DaemonEvent::SessionEvent { event, .. } => {
-            let assistant_message = matches!(
-                event.get("type").and_then(Value::as_str),
-                Some("message_start" | "message")
-            ) && event.pointer("/message/role").and_then(Value::as_str)
-                == Some("assistant");
             let mut updates = Vec::new();
             if model.apply_event(event) {
                 updates.push(UiUpdate::Rows(rows(model)));

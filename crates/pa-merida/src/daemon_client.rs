@@ -509,8 +509,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let socket_path = serve(dir.path(), vec![]).await;
         let (client, _events) = DaemonClient::connect(&socket_path).await.unwrap();
-        client.send_prompt("abc", "hello").await.unwrap();
-        let error = client.send_prompt("abc", "reject me").await.unwrap_err();
+        client.send_prompt("abc", "hello", true).await.unwrap();
+        let error = client.send_prompt("abc", "reject me", false).await.unwrap_err();
         assert_eq!(error.to_string(), "Agent is already processing.");
     }
 
