@@ -1,0 +1,1 @@
+- Fixed pa-merida binary panicking outside its build tree by resolving state paths at runtime (sidebar db under ~/.prime/agent/merida/, project root from --project flag or cwd).
