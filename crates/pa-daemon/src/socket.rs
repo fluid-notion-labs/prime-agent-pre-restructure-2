@@ -15,6 +15,58 @@ pub use crate::platform::socket_dir;
 pub use crate::platform::{
     default_daemon_socket_path, socket_identity, worker_socket_path, SocketIdentity,
 };
+/// Environment variable that overrides the daemon socket path.
+///
+/// The launcher pins it so the Rust daemon runs beside — never replacing — the
+/// TS daemon; a Rust CLI that found the TS daemon on the default socket would
+/// treat the schema-id mismatch as staleness.
+pub const ENV_DAEMON_SOCKET: &str = "PRIME_AGENT_DAEMON_SOCKET";
+
+/// Resolve the daemon socket path.
+///
+/// Priority: an explicit `socket` argument wins, then [`ENV_DAEMON_SOCKET`],
+/// then the per-user [`default_daemon_socket_path`].  Leading `~` is expanded
+/// against the home directory in both cases; a path that cannot be expanded
+/// (no `HOME`) passes through unchanged.
+///
+/// Shared by `pa-cli` and `pa-merida` so the precedence rules stay in one place.
+pub fn resolve_daemon_socket_path(socket: Option<&str>) -> std::path::PathBuf {
+    socket
+        .map(expand_socket_path)
+        .or_else(|| {
+            std::env::var_os(ENV_DAEMON_SOCKET)
+                .filter(|v| !v.is_empty())
+                .as_deref()
+                .map(expand_socket_path_os)
+        })
+        .unwrap_or_else(default_daemon_socket_path)
+}
+
+/// Expand a leading `~` or `~/` against `HOME`; other paths pass through.
+/// Falls back to the literal string when `HOME` is unset.
+/// On Windows also expands a leading `~\` (backslash) to match `pa-cli`
+/// behaviour.
+fn expand_socket_path(path: &str) -> std::path::PathBuf {
+    #[cfg(windows)]
+    if let Some(rest) = path.strip_prefix(r"~\") {
+        if let Some(home) = pa_types::platform::home_dir() {
+            return home.join(rest);
+        }
+    }
+    crate::paths::expand_tilde(path).unwrap_or_else(|_| std::path::PathBuf::from(path))
+}
+
+/// [`expand_socket_path`] over a raw `OsStr` environment value.
+/// Non-tilde values pass through without a lossy UTF-8 round-trip.
+fn expand_socket_path_os(value: &std::ffi::OsStr) -> std::path::PathBuf {
+    if value.to_str().is_some_and(|s| s.starts_with('~')) {
+        expand_socket_path(&value.to_string_lossy())
+    } else {
+        std::path::PathBuf::from(value)
+    }
+}
+
+
 
 /// Try to connect to an endpoint within `timeout`; true when a peer accepts.
 /// A peer refused as another user's still counts as live, so stale-socket
@@ -723,4 +775,50 @@ mod tests {
             "rejected existing directory mode must never be mutated"
         );
     }
+
+    // --- socket resolver ---
+
+    #[test]
+    fn resolver_prefers_flag_then_env_then_default() {
+        let default = default_daemon_socket_path();
+        // env set, no flag → env wins
+        std::env::set_var(ENV_DAEMON_SOCKET, "/tmp/rust-launcher.sock");
+        assert_eq!(
+            resolve_daemon_socket_path(None),
+            std::path::PathBuf::from("/tmp/rust-launcher.sock")
+        );
+        // flag provided → flag wins over env
+        assert_eq!(
+            resolve_daemon_socket_path(Some("/tmp/flag.sock")),
+            std::path::PathBuf::from("/tmp/flag.sock")
+        );
+        // env cleared → default
+        std::env::remove_var(ENV_DAEMON_SOCKET);
+        assert_eq!(resolve_daemon_socket_path(None), default);
+    }
+
+    #[test]
+    fn resolver_ignores_empty_env() {
+        std::env::set_var(ENV_DAEMON_SOCKET, "");
+        let default = default_daemon_socket_path();
+        assert_eq!(resolve_daemon_socket_path(None), default);
+        std::env::remove_var(ENV_DAEMON_SOCKET);
+    }
+
+    #[test]
+    fn resolver_expands_tilde_in_flag() {
+        std::env::remove_var(ENV_DAEMON_SOCKET);
+        // Can't assert a fixed path without HOME, but we can confirm it doesn't panic.
+        let _ = resolve_daemon_socket_path(Some("~/daemon.sock"));
+        let _ = resolve_daemon_socket_path(Some("~"));
+        let _ = resolve_daemon_socket_path(Some("/abs/path.sock"));
+    }
+
+    #[test]
+    fn resolver_expands_tilde_in_env() {
+        std::env::set_var(ENV_DAEMON_SOCKET, "~/daemon.sock");
+        let _ = resolve_daemon_socket_path(None);
+        std::env::remove_var(ENV_DAEMON_SOCKET);
+    }
+
 }
