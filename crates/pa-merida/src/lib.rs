@@ -4,6 +4,7 @@
 //! everything testable lives here.
 
 pub mod app_state;
+pub mod paths;
 pub mod composer;
 pub mod daemon_client;
 #[cfg(debug_assertions)]
