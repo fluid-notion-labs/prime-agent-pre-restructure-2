@@ -1,0 +1,1 @@
+- Fixed Merida not respecting `PRIME_AGENT_DAEMON_SOCKET`: it now resolves the daemon socket via the shared resolver (flag `--daemon-socket` > env > per-user default).

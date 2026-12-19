@@ -105,4 +105,45 @@ mod tests {
             },
         );
     }
+    // --- daemon socket resolution ---
+
+    #[test]
+    #[cfg(unix)]
+    fn daemon_socket_env_overrides_default() {
+        // Regression: pa-merida used default_daemon_socket_path() directly and
+        // ignored PRIME_AGENT_DAEMON_SOCKET, so targeting a second daemon was
+        // impossible without recompiling.
+        with_env(
+            &[("PRIME_AGENT_DAEMON_SOCKET", Some("/tmp/test-daemon.sock"))],
+            || {
+                let path = pa_daemon::socket::resolve_daemon_socket_path(None);
+                assert_eq!(path, PathBuf::from("/tmp/test-daemon.sock"));
+            },
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn daemon_socket_flag_wins_over_env() {
+        with_env(
+            &[("PRIME_AGENT_DAEMON_SOCKET", Some("/tmp/env-daemon.sock"))],
+            || {
+                let path = pa_daemon::socket::resolve_daemon_socket_path(
+                    Some("/tmp/flag-daemon.sock"),
+                );
+                assert_eq!(path, PathBuf::from("/tmp/flag-daemon.sock"));
+            },
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn daemon_socket_falls_back_to_default_when_env_unset() {
+        with_env(&[("PRIME_AGENT_DAEMON_SOCKET", None)], || {
+            let path = pa_daemon::socket::resolve_daemon_socket_path(None);
+            let default = pa_daemon::socket::default_daemon_socket_path();
+            assert_eq!(path, default);
+        });
+    }
+
 }

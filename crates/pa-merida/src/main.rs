@@ -10,7 +10,7 @@
 use gpui::prelude::*;
 use gpui::{px, size, App, Bounds, Point, WindowBounds, WindowOptions};
 use gpui_platform::application;
-use pa_daemon::socket::default_daemon_socket_path;
+use pa_daemon::socket::resolve_daemon_socket_path;
 
 use pa_merida::app_state::AppState;
 use pa_merida::devforge;
@@ -33,13 +33,24 @@ fn project_root() -> std::path::PathBuf {
     std::env::current_dir().expect("pa-merida: cannot read current directory")
 }
 
+/// Parse `--daemon-socket <path>` from argv; `None` when the flag is absent.
+///
+/// When absent, [`resolve_daemon_socket_path`] falls back to
+/// `PRIME_AGENT_DAEMON_SOCKET` and then the per-user default.
+fn daemon_socket_arg() -> Option<String> {
+    let args: Vec<String> = std::env::args().collect();
+    let pos = args.iter().position(|a| a == "--daemon-socket")?;
+    args.get(pos + 1).cloned()
+}
+
+
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("pa-merida: tokio runtime");
     let runtime_handle = runtime.handle().clone();
-    let socket_path = default_daemon_socket_path();
+    let socket_path = resolve_daemon_socket_path(daemon_socket_arg().as_deref());
 
     let app = move |cx: &mut App| {
         gpui_kit::init(cx);
