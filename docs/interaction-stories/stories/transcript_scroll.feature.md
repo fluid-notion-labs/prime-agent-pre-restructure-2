@@ -1,7 +1,7 @@
 # Feature: Transcript Keyboard Scroll
 
 **Status**: written
-**Note**: PageUp/PageDown scroll in composer.rs. Ctrl-Home and Ctrl-End are NOT bound to scrolling (suspect: no binding found), so those two steps are needs-code.
+**Note**: PageUp/PageDown and Ctrl-Home/Ctrl-End are bound in `composer.rs` (about lines 209-285). These steps only check that the list still exists. Whether the view moved is not asserted yet.
 
 **Priority**: P3
 

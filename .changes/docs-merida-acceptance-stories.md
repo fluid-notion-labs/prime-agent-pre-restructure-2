@@ -1,0 +1,1 @@
+- Added end-to-end acceptance stories for the merida chat app (connect, chat, busy, error, view picker, tasks, settings, scroll, restart) with the wire events and known gaps for each.
