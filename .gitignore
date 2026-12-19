@@ -17,3 +17,4 @@ test-compile-*.log
 
 # devforge daemon state (machine-local, never committed)
 /.devforge/
+crates/pa-merida/tmp/
