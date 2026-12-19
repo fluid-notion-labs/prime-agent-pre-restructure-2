@@ -95,7 +95,7 @@ pub(crate) struct DaemonInfo {
 /// never the pinned socket's directory (two isolated daemons in one shared
 /// directory would otherwise stop each other).
 pub(crate) fn current_state_root() -> DaemonStateRoot {
-    let default_socket_path = config::resolve_daemon_socket_path(None);
+    let default_socket_path = pa_daemon::socket::resolve_daemon_socket_path(None);
     let socket_dir = (default_socket_path == pa_daemon::platform::default_daemon_socket_path())
         .then_some(pa_daemon::platform::socket_dir());
     DaemonStateRoot {

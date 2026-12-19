@@ -29,7 +29,7 @@ pub(crate) fn run_print_mode_via_daemon(options: &RunOptions) -> Result<Option<i
         .build()
         .map_err(|error| error.to_string())?;
     rt.block_on(async {
-        let socket = crate::config::resolve_daemon_socket_path(options.daemon_socket.as_deref());
+        let socket = pa_daemon::socket::resolve_daemon_socket_path(options.daemon_socket.as_deref());
         let Ok((client, mut events)) = DaemonClient::connect(&socket).await else {
             return Ok(None);
         };

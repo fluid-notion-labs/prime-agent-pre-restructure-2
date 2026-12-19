@@ -1,0 +1,1 @@
+- Shared daemon socket resolver (`ENV_DAEMON_SOCKET` + `resolve_daemon_socket_path`) moved from pa-cli into pa-daemon so pa-cli and pa-merida use one canonical implementation.

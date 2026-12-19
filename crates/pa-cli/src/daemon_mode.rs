@@ -6,7 +6,7 @@ use anyhow::Result;
 use crate::config;
 
 pub fn run_daemon_mode(daemon_socket: Option<&str>) -> Result<i32> {
-    let socket_path = config::resolve_daemon_socket_path(daemon_socket);
+    let socket_path = pa_daemon::socket::resolve_daemon_socket_path(daemon_socket);
     let agent_dir = config::get_agent_dir();
     let options = pa_daemon::supervisor::SupervisorOptions {
         socket_path,

@@ -454,7 +454,7 @@ fn next_origin_active_session_id(
 /// or the per-user default socket path (precedence in that order).
 #[must_use]
 pub fn resolve_socket_path(daemon_socket: Option<&str>) -> PathBuf {
-    config::resolve_daemon_socket_path(daemon_socket)
+    pa_daemon::socket::resolve_daemon_socket_path(daemon_socket)
 }
 
 fn build_tui_options(

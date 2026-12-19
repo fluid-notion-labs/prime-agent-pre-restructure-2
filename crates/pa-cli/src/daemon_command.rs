@@ -98,7 +98,7 @@ fn parse_daemon_command(command: &str, args: &[String]) -> Result<ParsedDaemonCo
 }
 
 fn default_socket_path() -> PathBuf {
-    crate::config::resolve_daemon_socket_path(None)
+    pa_daemon::socket::resolve_daemon_socket_path(None)
 }
 
 /// Lexically resolve against the current directory.

@@ -10,39 +10,9 @@ pub const ENV_AGENT_DIR: &str = "PRIME_AGENT_CODING_AGENT_DIR";
 
 pub const ENV_SESSION_DIR: &str = "PRIME_AGENT_SESSION_DIR";
 
-/// `PRIME_AGENT_DAEMON_SOCKET`: overrides the daemon socket path when no explicit
-/// `--daemon-socket` flag is given. The launcher pins it so the Rust daemon runs
-/// beside — never replacing — the TS daemon (a Rust CLI that found the TS daemon
-/// on the default socket would treat the schema-id mismatch as staleness).
-pub const ENV_DAEMON_SOCKET: &str = "PRIME_AGENT_DAEMON_SOCKET";
-
 /// `PRIME_AGENT_A2A_TOKEN`: the `--mode a2a` bearer token (minted per run
 /// when unset).
 pub const ENV_A2A_TOKEN: &str = "PRIME_AGENT_A2A_TOKEN";
-
-/// The daemon socket path: an explicit `--daemon-socket` flag wins, then
-/// [`ENV_DAEMON_SOCKET`], then the per-user default.
-pub fn resolve_daemon_socket_path(daemon_socket: Option<&str>) -> PathBuf {
-    daemon_socket
-        .map(expand_tilde_path)
-        .or_else(|| {
-            std::env::var_os(ENV_DAEMON_SOCKET)
-                .filter(|value| !value.is_empty())
-                .as_deref()
-                .map(expand_tilde_path_os)
-        })
-        .unwrap_or_else(pa_daemon::socket::default_daemon_socket_path)
-}
-
-/// [`expand_tilde_path`] over a raw environment value: anything but a
-/// tilde-prefixed value passes through as the original bytes — a lossy read
-/// here would rewrite a non-UTF-8 socket path.
-pub fn expand_tilde_path_os(value: &std::ffi::OsStr) -> PathBuf {
-    if value.to_str().is_some_and(|path| path.starts_with('~')) {
-        return expand_tilde_path(&value.to_string_lossy());
-    }
-    PathBuf::from(value)
-}
 
 pub const ENV_LEGACY_SESSION_DIR: &str = "PRIME_AGENT_CODING_AGENT_SESSION_DIR";
 
@@ -161,23 +131,6 @@ pub(crate) fn env_lock() -> std::sync::MutexGuard<'static, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The flag/env/default order is the co-existence contract (the launcher pins the env).
-    #[test]
-    fn daemon_socket_resolution_prefers_flag_then_env_then_default() {
-        let default = pa_daemon::socket::default_daemon_socket_path();
-        std::env::set_var(ENV_DAEMON_SOCKET, "/tmp/rust-launcher.sock");
-        assert_eq!(
-            resolve_daemon_socket_path(None),
-            PathBuf::from("/tmp/rust-launcher.sock")
-        );
-        assert_eq!(
-            resolve_daemon_socket_path(Some("/tmp/flag.sock")),
-            PathBuf::from("/tmp/flag.sock")
-        );
-        std::env::remove_var(ENV_DAEMON_SOCKET);
-        assert_eq!(resolve_daemon_socket_path(None), default);
-    }
 
     #[test]
     fn expands_tilde() {

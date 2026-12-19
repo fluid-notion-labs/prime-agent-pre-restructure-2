@@ -778,8 +778,15 @@ mod tests {
 
     // --- socket resolver ---
 
+    /// Env-mutating resolver tests share one mutex so they don't race each other.
+    fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn resolver_prefers_flag_then_env_then_default() {
+        let _env = env_lock();
         let default = default_daemon_socket_path();
         // env set, no flag → env wins
         std::env::set_var(ENV_DAEMON_SOCKET, "/tmp/rust-launcher.sock");
@@ -799,6 +806,7 @@ mod tests {
 
     #[test]
     fn resolver_ignores_empty_env() {
+        let _env = env_lock();
         std::env::set_var(ENV_DAEMON_SOCKET, "");
         let default = default_daemon_socket_path();
         assert_eq!(resolve_daemon_socket_path(None), default);
@@ -807,6 +815,7 @@ mod tests {
 
     #[test]
     fn resolver_expands_tilde_in_flag() {
+        let _env = env_lock();
         std::env::remove_var(ENV_DAEMON_SOCKET);
         // Can't assert a fixed path without HOME, but we can confirm it doesn't panic.
         let _ = resolve_daemon_socket_path(Some("~/daemon.sock"));
@@ -816,6 +825,7 @@ mod tests {
 
     #[test]
     fn resolver_expands_tilde_in_env() {
+        let _env = env_lock();
         std::env::set_var(ENV_DAEMON_SOCKET, "~/daemon.sock");
         let _ = resolve_daemon_socket_path(None);
         std::env::remove_var(ENV_DAEMON_SOCKET);
