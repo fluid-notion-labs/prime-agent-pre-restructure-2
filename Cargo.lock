@@ -1192,8 +1192,8 @@ dependencies = [
 
 [[package]]
 name = "collections-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "gpui-util-gpui-unofficial",
  "indexmap",
@@ -1722,8 +1722,8 @@ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
 name = "derive-refineable-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2676,8 +2676,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-apple-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "block",
@@ -2700,7 +2700,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2740,7 +2740,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2786,7 +2786,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2797,7 +2797,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -2811,7 +2811,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "0.7.3"
-source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=f05617b3f6fd0a5925337d7eeaaa8a72160026ff#f05617b3f6fd0a5925337d7eeaaa8a72160026ff"
+source = "git+https://github.com/fluid-notion-labs/gpui-kit?rev=2950f4e9978923bfa484f8700b5d2d9e45db7ba7#2950f4e9978923bfa484f8700b5d2d9e45db7ba7"
 dependencies = [
  "anyhow",
  "gpui-pre-reqwest",
@@ -2824,8 +2824,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-linux-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2871,8 +2871,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-macos-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -2917,8 +2917,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-macros-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -2928,8 +2928,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-platform-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "console_error_panic_hook",
  "gpui-linux-gpui-unofficial",
@@ -3240,8 +3240,8 @@ checksum = "4b0d73e1bc02eef886a5947f41b8512708792e9e5d3053d181843311a487f96f"
 
 [[package]]
 name = "gpui-shared-string-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "schemars",
  "serde",
@@ -3250,8 +3250,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3320,8 +3320,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-util-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "log",
@@ -3330,8 +3330,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-web-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3354,8 +3354,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-wgpu-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3381,8 +3381,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-windows-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3632,8 +3632,8 @@ dependencies = [
 
 [[package]]
 name = "http-client-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -4591,8 +4591,8 @@ dependencies = [
 
 [[package]]
 name = "media-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "bindgen",
@@ -5874,8 +5874,8 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perf-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "collections-gpui-unofficial",
  "serde",
@@ -6655,8 +6655,8 @@ dependencies = [
 
 [[package]]
 name = "refineable-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "derive-refineable-gpui-unofficial",
 ]
@@ -7152,8 +7152,8 @@ dependencies = [
 
 [[package]]
 name = "scheduler-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "async-task",
  "backtrace",
@@ -7839,8 +7839,8 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sum-tree-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "heapless",
  "log",
@@ -8889,8 +8889,8 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "util-macros-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "perf-gpui-unofficial",
  "quote",
@@ -10901,8 +10901,8 @@ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 
 [[package]]
 name = "zlog-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "anyhow",
  "chrono",
@@ -10941,8 +10941,8 @@ dependencies = [
 
 [[package]]
 name = "ztracing-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -10952,8 +10952,8 @@ dependencies = [
 
 [[package]]
 name = "ztracing-macro-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 
 [[package]]
 name = "zune-core"
@@ -11038,10 +11038,10 @@ dependencies = [
 
 [[patch.unused]]
 name = "path-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
 
 [[patch.unused]]
 name = "util-gpui-unofficial"
-version = "1.20.0-pre"
-source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=f621106b42147cb796b13eab9d55b61ea5bcb3bb#f621106b42147cb796b13eab9d55b61ea5bcb3bb"
+version = "1.33.1"
+source = "git+https://github.com/fluid-notion-labs/gpui-unofficial?rev=ab1ed4dd35a1e980372e3eccd9df4a011062b959#ab1ed4dd35a1e980372e3eccd9df4a011062b959"
