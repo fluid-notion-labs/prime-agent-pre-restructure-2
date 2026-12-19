@@ -3,6 +3,10 @@
 # Usage: scripts/cut-release.sh [--target-dir <dir>] [--profile release|debug]
 #        [--channel <name>] [--name <dropname>] [--allow-dirty] [--dry-run]
 #
+# Default drop name is a two-word label derived from the commit (human-hash -w2 -I <sha>);
+# the commit and name are recorded in BUILD.txt. Requires human-hash on PATH with -I support;
+# falls back to a timestamp name.
+#
 # Copies prime-agent, pa-daemon, pa-merida from <target>/<profile>/
 # into a new dated drop dir in PA_RELEASES_DIR, stamps it with stamp-release.sh,
 # and optionally points a channel symlink at it.
@@ -23,7 +27,8 @@ usage() {
   echo "  --target-dir <dir>  Cargo target dir (default: \$CARGO_TARGET_DIR or <repo>/target)" >&2
   echo "  --profile <name>    Build profile: release or debug (default: release)" >&2
   echo "  --channel <name>    Create/replace symlink <releases>/<name> -> drop" >&2
-  echo "  --name <dropname>   Drop dir name (default: YYYYMMDD-HHMMSS)" >&2
+  echo "  --name <dropname>   Drop dir name (default: two-word label from human-hash -w2 -I <sha>,
+                      e.g. 'ceiling-march'; falls back to YYYYMMDD-HHMMSS if unavailable)" >&2
   echo "  --allow-dirty       Skip uncommitted-changes check" >&2
   echo "  --dry-run           Print actions; change nothing" >&2
   exit 1
@@ -89,23 +94,50 @@ dry() {
   fi
 }
 
-# 1. Resolve drop name
+# 1. Resolve HEAD sha (needed for the deterministic drop name)
+HEAD_SHA=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo "unknown")
+
+# 2. Resolve drop name
+_name_suffix=""
+[ "$PROFILE" = "debug" ] && _name_suffix="-debug"
+
 if [ -z "$DROP_NAME" ]; then
-  STAMP=$(date +%Y%m%d-%H%M%S)
-  if [ "$PROFILE" = "debug" ]; then
-    DROP_NAME="${STAMP}-debug"
-  else
-    DROP_NAME="$STAMP"
+  _use_human_hash=0
+  if [ "$HEAD_SHA" != "unknown" ] && command -v human-hash >/dev/null 2>&1; then
+    # Verify -I is supported (older builds may lack it)
+    if human-hash -w2 -I x >/dev/null 2>&1; then
+      _use_human_hash=1
+    fi
   fi
+  if [ "$_use_human_hash" -eq 1 ]; then
+    DROP_NAME="$(human-hash -w2 -I "$HEAD_SHA")${_name_suffix}"
+  else
+    if ! command -v human-hash >/dev/null 2>&1; then
+      echo "NOTE: human-hash not found, using timestamp name"
+    elif ! human-hash -w2 -I x >/dev/null 2>&1; then
+      echo "NOTE: human-hash does not support -I, using timestamp name"
+    else
+      echo "NOTE: HEAD sha unknown, using timestamp name"
+    fi
+    STAMP=$(date +%Y%m%d-%H%M%S)
+    DROP_NAME="${STAMP}${_name_suffix}"
+  fi
+fi
+
+# Sanitize: name must match ^[a-z0-9][a-z0-9._-]*$
+if ! echo "$DROP_NAME" | grep -qE '^[a-z0-9][a-z0-9._-]*$'; then
+  echo "ERROR: drop name '$DROP_NAME' is invalid; must match ^[a-z0-9][a-z0-9._-]*$" >&2
+  exit 1
 fi
 
 DROP_DIR="$PA_RELEASES_DIR/$DROP_NAME"
 if [ -e "$DROP_DIR" ]; then
   echo "ERROR: drop dir already exists: $DROP_DIR" >&2
+  echo "       Use --name <other> to choose a different name." >&2
   exit 1
 fi
 
-# 2. Uncommitted-changes check
+# 3. Uncommitted-changes check
 if [ "$ALLOW_DIRTY" -eq 0 ]; then
   DIRTY=$(git -C "$REPO_DIR" status --porcelain --untracked-files=no 2>/dev/null || true)
   if [ -n "$DIRTY" ]; then
@@ -115,9 +147,8 @@ if [ "$ALLOW_DIRTY" -eq 0 ]; then
   fi
 fi
 
-# 3. Locate and validate binaries
+# 4. Locate and validate binaries
 BIN_DIR_SRC="$TARGET_DIR/$PROFILE"
-HEAD_SHA=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo "unknown")
 echo "HEAD: $HEAD_SHA"
 
 MISSING=0
@@ -143,7 +174,7 @@ for BIN in prime-agent pa-daemon pa-merida; do
   fi
 done
 
-# 4. Validate channel target (must not be a real directory)
+# 5. Validate channel target (must not be a real directory)
 if [ -n "$CHANNEL" ]; then
   CHANNEL_PATH="$PA_RELEASES_DIR/$CHANNEL"
   if [ -e "$CHANNEL_PATH" ] && [ ! -L "$CHANNEL_PATH" ]; then
@@ -152,7 +183,7 @@ if [ -n "$CHANNEL" ]; then
   fi
 fi
 
-# 5. Create drop dir and copy binaries
+# 6. Create drop dir and copy binaries
 echo "Drop: $DROP_DIR"
 dry mkdir -p "$DROP_DIR"
 for BIN in prime-agent pa-daemon pa-merida; do
@@ -161,18 +192,19 @@ for BIN in prime-agent pa-daemon pa-merida; do
   dry cp -p "$BPATH" "$DROP_DIR/$BIN"
 done
 
-# 6. Stamp and verify
+# 7. Stamp and verify
 echo "Stamping release..."
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] $SCRIPT_DIR/stamp-release.sh $REPO_DIR $DROP_DIR"
   echo "[dry-run] (cd $DROP_DIR && sha256sum -c BUILD.txt)"
 else
   "$SCRIPT_DIR/stamp-release.sh" "$REPO_DIR" "$DROP_DIR"
+  echo "# name: $DROP_NAME" >> "$DROP_DIR/BUILD.txt"
   echo "Verifying sha256..."
   (cd "$DROP_DIR" && sha256sum -c BUILD.txt)
 fi
 
-# 7. Channel symlink
+# 8. Channel symlink
 if [ -n "$CHANNEL" ]; then
   CHANNEL_PATH="$PA_RELEASES_DIR/$CHANNEL"
   if [ -L "$CHANNEL_PATH" ]; then
@@ -187,7 +219,7 @@ if [ -n "$CHANNEL" ]; then
   fi
 fi
 
-# 8. Summary
+# 9. Summary
 echo ""
 echo "── Release summary ──────────────────────────────────────"
 echo "  Drop:    $DROP_DIR"
