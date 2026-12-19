@@ -16,9 +16,22 @@ use pa_merida::app_state::AppState;
 use pa_merida::devforge;
 use pa_merida::devforge_panel::DevforgePanel;
 use pa_merida::merida_app::MeridaApp;
+use pa_merida::paths;
 use pa_merida::project_tree::LocalChronicle;
 use pa_merida::sidebar::SidebarView;
 use pa_merida::wiring;
+
+/// Parse `--project <path>` from argv; default to the current working directory.
+fn project_root() -> std::path::PathBuf {
+    let args: Vec<String> = std::env::args().collect();
+    let pos = args.iter().position(|a| a == "--project");
+    if let Some(i) = pos {
+        if let Some(p) = args.get(i + 1) {
+            return std::path::PathBuf::from(p);
+        }
+    }
+    std::env::current_dir().expect("pa-merida: cannot read current directory")
+}
 
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -42,8 +55,7 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| {
-                    let merida_root =
-                        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+                    let merida_root = project_root();
                     let (devforge_handle, mut devforge_events, devforge_seam) =
                         devforge::launch(&runtime_handle, merida_root);
                     let (sink, mut ui_rx) =
@@ -72,8 +84,15 @@ fn main() {
                     })
                     .detach();
 
-                    let mut sidebar_db = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-                    sidebar_db.push("tmp/merida-sidebar.db");
+                    let merida_state = paths::merida_state_dir().unwrap_or_else(|e| {
+                        eprintln!("pa-merida: {e}");
+                        std::process::exit(1);
+                    });
+                    std::fs::create_dir_all(&merida_state).unwrap_or_else(|e| {
+                        eprintln!("pa-merida: cannot create state dir {}: {e}", merida_state.display());
+                        std::process::exit(1);
+                    });
+                    let sidebar_db = paths::sidebar_db_path(&merida_state);
                     let sidebar = cx.new(|cx| {
                         let store = LocalChronicle::open_or_seed(&sidebar_db)
                             .expect("opening or seeding the sidebar db");
