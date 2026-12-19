@@ -257,8 +257,11 @@ if [ -e prime-agent-release-next ]; then
   [ -z "$bad" ] || {{ echo "ERROR: prime-agent-release-next is dirty:" >&2; echo "$bad" >&2; exit 1; }}
   run git -C prime-agent worktree remove prime-agent-release-next
 fi
+# Make main available BEFORE anything is renamed or deleted, so a failure leaves the old layout intact.
+run git -C prime-agent fetch origin main
+if [ "$DRY" != 1 ]; then git -C prime-agent rev-parse -q --verify origin/main >/dev/null || {{ echo "ERROR: origin/main missing after fetch" >&2; exit 1; }}; fi
+run git -C prime-agent checkout -B main origin/main
 run mv prime-agent repo
-run git -C repo checkout main
 run rm -rf -- repo/target
 echo "migrate done (DRY=$DRY)"
 """
@@ -446,6 +449,54 @@ def sh(*cmd, cwd=None):
     return subprocess.run(cmd, cwd=cwd, check=True, text=True, capture_output=True).stdout
 
 
+def migrate_e2e() -> None:
+    """migrate on the real old layout: repo has NO local main, only origin/main (the mbpro case)."""
+    os.environ["PA_BUILDBOT_RUNNER"] = "local"
+    env = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    with tempfile.TemporaryDirectory() as d:
+        origin = f"{d}/origin.git"
+        sh("git", "init", "-q", "--bare", "-b", "main", origin)
+        seed = f"{d}/seed"
+        sh("git", "init", "-q", "-b", "main", seed)
+        Path(seed, "f").write_text("1")
+        sh("git", "-C", seed, "add", ".")
+        sh("git", "-C", seed, *env, "commit", "-qm", "c1")
+        sh("git", "-C", seed, "remote", "add", "origin", origin)
+        sh("git", "-C", seed, "push", "-q", "origin", "main")
+        sh("git", "-C", seed, "checkout", "-q", "-b", "release/next")
+        sh("git", "-C", seed, "push", "-q", "origin", "release/next")
+        root = f"{d}/bb"
+        os.makedirs(root)
+        old = f"{root}/prime-agent"
+        sh("git", "clone", "-q", "-b", "release/next", origin, old)  # no local main
+        sh("git", "-C", old, "update-ref", "-d", "refs/remotes/origin/main")  # mbpro had no origin/main either
+        assert sh("git", "-C", old, "branch", "--list", "main").strip() == ""
+        os.makedirs(f"{old}/target")
+        Path(old, "target/x").write_text("x")
+        a = argparse.Namespace(host="x", root=root, yes=False)
+        cmd_migrate(a)  # dry run changes nothing
+        assert os.path.isdir(old) and not os.path.exists(f"{root}/repo")
+        a.yes = True
+        cmd_migrate(a)
+        assert not os.path.exists(old) and os.path.isdir(f"{root}/repo/.git")
+        assert not os.path.exists(f"{root}/repo/target")
+        assert sh("git", "-C", f"{root}/repo", "branch", "--show-current").strip() == "main"
+        # failure leaves the old layout intact: origin without main
+        root2 = f"{d}/bb2"
+        os.makedirs(root2)
+        old2 = f"{root2}/prime-agent"
+        sh("git", "clone", "-q", "-b", "release/next", origin, old2)
+        sh("git", "-C", old2, "remote", "set-url", "origin", f"{d}/nonexistent.git")
+        a2 = argparse.Namespace(host="x", root=root2, yes=True)
+        try:
+            cmd_migrate(a2)
+            raise AssertionError("migrate should have failed")
+        except BuildbotError:
+            pass
+        assert os.path.isdir(old2) and not os.path.exists(f"{root2}/repo"), "failed migrate must not move anything"
+    print("migrate e2e OK")
+
+
 def local_e2e() -> None:
     """status/fetch/build-poll/point/prune/migrate against a temp root, no ssh."""
     os.environ["PA_BUILDBOT_RUNNER"] = "local"
@@ -507,6 +558,7 @@ def selftest() -> int:
     if not res.wasSuccessful():
         return 1
     local_e2e()
+    migrate_e2e()
     return 0
 
 
