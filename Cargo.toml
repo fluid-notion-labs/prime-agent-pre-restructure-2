@@ -26,31 +26,31 @@ crossterm = { path = "vendor/crossterm" }
 # crates.io with -gpui-unofficial suffixes; pin every one to the same
 # vendored tree so the graph can never mix vendored and published copies
 # (the fork's own [patch.crates-io] does not propagate through path deps).
-collections-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-derive-refineable-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-apple-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-linux-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-macos-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-macros-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-platform-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-shared-string-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-util-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-web-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-wgpu-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-gpui-windows-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-http-client-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-media-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-path-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-perf-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-refineable-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-scheduler-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-sum-tree-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-util-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-util-macros-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-zlog-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-ztracing-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
-ztracing-macro-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959" }
+collections-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+derive-refineable-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-apple-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-linux-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-macos-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-macros-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-platform-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-shared-string-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-util-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-web-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-wgpu-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+gpui-windows-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+http-client-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+media-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+path-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+perf-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+refineable-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+scheduler-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+sum-tree-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+util-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+util-macros-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+zlog-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+ztracing-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
+ztracing-macro-gpui-unofficial = { git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "f621106b42147cb796b13eab9d55b61ea5bcb3bb" }
 
 # gpui-kit consumes the same closure by git rev, and a [patch.crates-io]
 # stanza only intercepts crates.io-sourced deps. Mirror the vendored paths
