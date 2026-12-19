@@ -45,6 +45,14 @@ struct App {
 fn open(cx: &mut TestAppContext) -> (App, &mut VisualTestContext) {
     let sink = RecordingSink::default();
     let sent = sink.0.clone();
+    let (app, cx) = open_with_sink(cx, Box::new(sink));
+    (App { sent, ..app }, cx)
+}
+
+fn open_with_sink(
+    cx: &mut TestAppContext,
+    sink: Box<dyn MessageSink>,
+) -> (App, &mut VisualTestContext) {
     let (seam, _notices, _commands) = dead_seam();
     cx.update(|app| {
         gpui_kit::init(app);
@@ -59,7 +67,7 @@ fn open(cx: &mut TestAppContext) -> (App, &mut VisualTestContext) {
         move |window, cx| {
             let devforge = cx.new(|_| DevforgePanel::new(seam.handle.clone()));
             let sidebar = cx.new(|cx| SidebarView::from_forest(&[], cx));
-            MeridaApp::new(state, devforge, sidebar, Box::new(sink), window, cx)
+            MeridaApp::new(state, devforge, sidebar, sink, window, cx)
         }
     });
     let cx = VisualTestContext::from_window(*window, cx).into_mut();
@@ -68,7 +76,7 @@ fn open(cx: &mut TestAppContext) -> (App, &mut VisualTestContext) {
         App {
             window,
             state,
-            sent,
+            sent: Rc::default(),
         },
         cx,
     )
@@ -275,3 +283,183 @@ fn busy_shows_thinking_and_send_error_shows_an_alert_with_dismiss(cx: &mut TestA
     );
     assert_eq!(found, (true, true, true), "tree: {nodes:#?}");
 }
+
+#[gpui::test]
+fn relay_key_presses_type_into_the_composer_and_send(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    for key in ["h", "i", "enter"] {
+        press(&app, cx, key);
+    }
+    assert_eq!(*app.sent.borrow(), vec!["hi".to_owned()]);
+}
+
+/// A stub daemon (`pa-merida-stubd`) playing one script, with the real wiring
+/// connected to it. Still no display and no relay.
+struct Stub {
+    child: std::process::Child,
+    log: std::path::PathBuf,
+    ui: tokio::sync::mpsc::UnboundedReceiver<UiUpdate>,
+    _runtime: tokio::runtime::Runtime,
+    _dir: tempfile::TempDir,
+}
+
+impl Drop for Stub {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Stub {
+    fn frames(&self, direction: &str) -> Vec<Value> {
+        std::fs::read_to_string(&self.log)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|record| record["direction"] == direction)
+            .map(|record| record["frame"].clone())
+            .collect()
+    }
+
+    fn received_prompts(&self) -> usize {
+        self.frames("received")
+            .iter()
+            .filter(|frame| frame["command"]["type"] == "prompt")
+            .count()
+    }
+
+    fn sent_event_types(&self) -> Vec<String> {
+        self.frames("sent")
+            .iter()
+            .filter_map(|frame| frame["event"]["type"].as_str().map(str::to_owned))
+            .collect()
+    }
+}
+
+fn open_with_stub<'a>(cx: &'a mut TestAppContext, script: &str) -> (App, Stub, &'a mut VisualTestContext) {
+    use std::io::BufRead;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let socket = dir.path().join("daemon.sock");
+    let log = dir.path().join("events.jsonl");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_pa-merida-stubd"))
+        .args(["--script"])
+        .arg(format!("{}/fixtures/stubd/{script}.json", env!("CARGO_MANIFEST_DIR")))
+        .args(["--socket"])
+        .arg(&socket)
+        .args(["--log"])
+        .arg(&log)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn stubd");
+    let mut ready = String::new();
+    std::io::BufReader::new(child.stdout.take().expect("stdout"))
+        .read_line(&mut ready)
+        .expect("stubd ready line");
+    assert_eq!(ready.trim(), "ready");
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (devforge_seam, _notices, _commands) = dead_seam();
+    let (sink, ui) = pa_merida::wiring::launch(runtime.handle(), socket, devforge_seam);
+    let (app, cx) = open_with_sink(cx, Box::new(sink));
+    (
+        app,
+        Stub {
+            child,
+            log,
+            ui,
+            _runtime: runtime,
+            _dir: dir,
+        },
+        cx,
+    )
+}
+
+/// Applies daemon updates to the state until `done` holds (5 s cap).
+fn wait_for(
+    app: &App,
+    stub: &mut Stub,
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&Stub, &mut VisualTestContext) -> bool,
+) {
+    for _ in 0..100 {
+        while let Ok(update) = stub.ui.try_recv() {
+            app.state.update(cx, |state, _| state.apply_update(update, &mut || {}));
+        }
+        cx.run_until_parked();
+        if done(stub, cx) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("timed out waiting for {what}; tree: {:#?}", nodes(cx));
+}
+
+fn attach(app: &App, stub: &mut Stub, cx: &mut VisualTestContext) {
+    wait_for(app, stub, cx, "attach", |stub, _| {
+        stub.frames("received")
+            .iter()
+            .any(|frame| frame["command"]["type"] == "get_rlm_children")
+    });
+}
+
+fn send(app: &App, cx: &mut VisualTestContext) {
+    for key in ["g", "o", "enter"] {
+        press(app, cx, key);
+    }
+}
+
+fn dismiss(cx: &mut VisualTestContext) {
+    let button = find(&nodes(cx), "Button", "Dismiss").expect("Dismiss button");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&button, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn stub_busy_reject_shows_the_could_not_be_sent_alert(cx: &mut TestAppContext) {
+    let (app, mut stub, cx) = open_with_stub(cx, "busy-reject");
+    attach(&app, &mut stub, cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "rejection alert", |_, cx| {
+        has(cx, "Alert", "Message could not be sent")
+    });
+    assert_eq!((stub.received_prompts(), stub.sent_event_types()), (1, vec![]));
+}
+
+#[gpui::test]
+fn stub_turn_error_shows_an_error_alert_that_dismisses(cx: &mut TestAppContext) {
+    let (app, mut stub, cx) = open_with_stub(cx, "turn-error");
+    attach(&app, &mut stub, cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "error alert", |_, cx| has(cx, "Alert", "Error"));
+    assert_eq!(stub.sent_event_types(), vec!["turn_started", "turn_end"]);
+    dismiss(cx);
+    assert!(!has(cx, "Alert", "Error"));
+    assert!(has(cx, "TextInput", "Message"));
+}
+
+#[gpui::test]
+fn stub_error_then_ok_lets_the_user_retry(cx: &mut TestAppContext) {
+    let (app, mut stub, cx) = open_with_stub(cx, "error-then-ok");
+    attach(&app, &mut stub, cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "first send alert", |_, cx| {
+        has(cx, "Alert", "Message could not be sent")
+    });
+    dismiss(cx);
+    send(&app, cx);
+    wait_for(&app, &mut stub, cx, "second turn end", |stub, _| {
+        stub.sent_event_types().contains(&"turn_end".to_owned())
+    });
+    assert_eq!(
+        (stub.received_prompts(), has(cx, "Alert", "Message could not be sent")),
+        (2, false)
+    );
+}
+
