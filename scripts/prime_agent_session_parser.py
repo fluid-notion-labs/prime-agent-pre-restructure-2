@@ -1,18 +1,12 @@
 #!/usr/bin/env python3
-from pathlib import Path
-import json
 import argparse
-import asyncio
+import json
+import os
+import shutil
 import subprocess
-import requests
 import sys
-import tempfile
-
-try:
-    import clipboard
-    HAS_CLIPBOARD = True
-except ImportError:
-    HAS_CLIPBOARD = False
+import urllib.request
+from pathlib import Path
 
 def detect_role(msg):
     """Extract role from nested message structure."""
@@ -23,15 +17,22 @@ def detect_role(msg):
     return None
 
 def extract_text(msg):
-    """Extract text content from a message."""
-    if not isinstance(msg, dict) or "message" not in msg:
+    """Extract plain text from a message. Skips thinking blocks and tool calls."""
+    if not isinstance(msg, dict):
         return str(msg)
-    msg_content = msg["message"].get("content")
-    if msg_content is None:
+    content = msg.get("message", msg).get("content")
+    if content is None:
         return ""
-    if isinstance(msg_content, list):
-        return " ".join(str(item) for item in msg_content)
-    return str(msg_content)
+    if isinstance(content, str):
+        return content
+    parts = []
+    for item in content:
+        if isinstance(item, dict):
+            if item.get("type") in (None, "text") and item.get("text"):
+                parts.append(item["text"])
+        elif isinstance(item, str):
+            parts.append(item)
+    return "\n".join(parts)
 
 def read_jsonl(filepath, verbose=False):
     """Read a JSONL file and yield parsed lines."""
@@ -44,81 +45,62 @@ def read_jsonl(filepath, verbose=False):
                 continue
             data = json.loads(line)
             if verbose and i <= 2:
-                print(f"[DEBUG] Line {i}: {data.get('type', 'unknown')}")
+                print(f"[DEBUG] Line {i}: {data.get('type', 'unknown')}", file=sys.stderr)
             yield data
 
 def group_into_qa_pairs(messages, verbose=False):
-    """Group messages into Q&A pairs."""
+    """Group messages into Q&A pairs: one pair per user message."""
     pairs = []
-    current_pair = None
+    current = None
     for msg in messages:
         role = detect_role(msg)
         text = extract_text(msg)
         if role == "user":
-            if current_pair:
-                # Close previous pair by ensuring it has assistant_texts
-                if "assistant_texts" not in current_pair:
-                    current_pair["assistant_texts"] = []
-            current_pair = {"user_text": text, "assistant_texts": []}
-        elif role == "assistant":
-            if current_pair:
-                current_pair["assistant_texts"].append(text)
-        elif role == "toolResult" and current_pair:
-            if "tool_texts" not in current_pair:
-                current_pair["tool_texts"] = []
-            current_pair["tool_texts"].append(text)
-    if current_pair:
-        pairs.append(current_pair)
+            current = {"user_id": msg.get("id", "unknown"), "user_text": text,
+                       "assistant_texts": [], "tool_texts": []}
+            pairs.append(current)
+        elif current is None:
+            continue
+        elif role == "assistant" and text.strip():
+            current["assistant_texts"].append(text)
+        elif role == "toolResult" and text.strip():
+            current["tool_texts"].append(text)
     if verbose:
         print(f"[DEBUG] Grouped {len(pairs)} Q&A pairs", file=sys.stderr)
     return pairs
 
-def summarize_with_api(pairs, api_url=None, verbose=False):
-    """Send Q&A pairs to llama-server for summarization."""
-    if not pairs:
-        return []
-    
+def summarize_with_api(pair, api_url, verbose=False):
+    """Ask llama-server (OpenAI-compatible) for a one-sentence summary of one Q&A pair. Return str or None."""
+    question = (pair.get('user_text') or '')[:1000] or "(no question)"
+    answers = pair.get('assistant_texts') or []
+    answer = (answers[0] if answers else "(no answer)")[:2000]
+
+    payload = {
+        "messages": [
+            {"role": "system", "content": "Summarize the Q&A pair in one short sentence."},
+            {"role": "user", "content": f"Question: {question}\n\nAnswer: {answer}"},
+        ],
+        "temperature": 0.0,
+        "max_tokens": 120,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    url = api_url.rstrip('/')
+    if not url.endswith('/chat/completions'):
+        url += '/v1/chat/completions'
     if verbose:
-        print(f"[DEBUG] Calling summarize_with_api with {len(pairs)} pairs", file=sys.stderr)
-    
-    first_pair = pairs[0]
-    user_text = first_pair.get('user_text', '')
-    question = user_text[:200] if user_text else "Summarize this conversation"
-    
-    system_prompt = "You are a summarization assistant. Extract the essence of each Q&A pair concisely."
-    
-    assistant_responses = first_pair.get('assistant_texts', [])
-    response_text = ' '.join(assistant_responses[:1]) if assistant_responses else "Response unavailable"
-    
-    message_content = f"Q&A Pair to summarize: Question: {question} Answer: {response_text}"
-    
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": message_content}
-    ]
+        print(f"[DEBUG] POST {url}", file=sys.stderr)
 
-    payload = {"model": "llama3.2", "messages": messages, "temperature": 0.0}
-
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
     try:
-        if verbose:
-            print(f"[DEBUG] Sending to {api_url} with payload: {json.dumps(payload, indent=2)}", file=sys.stderr)
-        response = requests.post(api_url, json=payload, timeout=30)
-        if verbose:
-            print(f"[DEBUG] API response status: {response.status_code}", file=sys.stderr)
-        response.raise_for_status()
-        data = response.json()
-        content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-        sentences = content.split(".")
-        if sentences and "." in content:
-            summary = sentences[0].strip() + "."
-        else:
-            summary = (content or "Summary unavailable")[:100]
-        if verbose:
-            print(f"[DEBUG] API summary: {summary[:50]}...", file=sys.stderr)
-        return [summary]
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.load(resp)
+        text = (data["choices"][0]["message"].get("content") or "").strip()
     except Exception as e:
         print(f"[API ERROR] {e}", file=sys.stderr)
-        return []
+        return None
+    if verbose:
+        print(f"[DEBUG] summary: {text[:60]}", file=sys.stderr)
+    return text or None
 
 def generate_summary(pairs, api_url=None, total_chars=None, total_words=None, verbose=False):
     """Generate the summary markdown."""
@@ -128,24 +110,26 @@ def generate_summary(pairs, api_url=None, total_chars=None, total_words=None, ve
     if verbose:
         print(f"[DEBUG] Generating summary for {len(pairs)} pairs", file=sys.stderr)
     
-    total_chars = sum(len(str(p)) for p in pairs)
-    total_words = sum(len(str(p).split()) for p in pairs)
-    
-    # Use API if URL provided
+    if total_chars is None:
+        total_chars = sum(len(str(p)) for p in pairs)
+    if total_words is None:
+        total_words = sum(len(str(p).split()) for p in pairs)
+
+    api_summaries = {}
     if api_url:
-        summaries = []
-        for i, pair in enumerate(pairs):
-            if verbose and i % 10 == 0:
-                print(f"[DEBUG] API-summarizing pair {i+1}/{len(pairs)}", file=sys.stderr)
-            summaries.append(summarize_with_api([pair], api_url=api_url, verbose=verbose))
-        if verbose:
-            print(f"[DEBUG] API summaries generated: {len(summaries)}", file=sys.stderr)
+        for i, pair in enumerate(pairs, 1):
+            if not pair.get('user_text', '').strip():
+                continue
+            print(f"[INFO] API-summarizing pair {i}/{len(pairs)}", file=sys.stderr)
+            text = summarize_with_api(pair, api_url, verbose=verbose)
+            if text:
+                api_summaries[i] = text
         summary = f"""# Prime Agent Session Summary (API-Enhanced)
 
 **Total Q&A pairs:** {len(pairs)}
 **Total characters:** {total_chars}
 **Total words:** {total_words}
-**API Summaries:** {len(summaries)}
+**API Summaries:** {len(api_summaries)}
 ---
 
 """
@@ -166,11 +150,10 @@ def generate_summary(pairs, api_url=None, total_chars=None, total_words=None, ve
         if not user_text:
             continue
 
-        if api_url:
-            summary += f"## {i}. [Summarized via API]\n\n"
-        else:
-            preview = user_text[:100] + "..." if len(user_text) > 100 else user_text
-            summary += f"## {i}. {preview}\n"
+        preview = user_text[:100] + "..." if len(user_text) > 100 else user_text
+        summary += f"## {i}. {preview}\n\n"
+        if i in api_summaries:
+            summary += f"**Summary:** {api_summaries[i]}\n\n"
         summary += f"**User ID:** {pair.get('user_id', 'unknown')}\n\n"
 
         if assistant_texts:
@@ -240,16 +223,14 @@ def export_structure(pairs, output_dir):
             filename.write_text(assistant_texts[0], encoding="utf-8")
 
 def copy_to_clipboard(filepath):
-    """Copy file contents to clipboard."""
-    if not HAS_CLIPBOARD:
-        print("[WARNING] clipboard module not available", file=sys.stderr)
-        return
-    
-    try:
-        clipboard.copy(filepath.read_text(encoding="utf-8"))
-        print(f"[INFO] Copied {filepath.name} to clipboard")
-    except Exception as e:
-        print(f"[ERROR] Clipboard failed: {e}", file=sys.stderr)
+    """Copy file contents to the system clipboard (wl-copy, pbcopy or clip)."""
+    for tool in ("wl-copy", "pbcopy", "clip"):
+        if shutil.which(tool):
+            subprocess.run([tool], input=filepath.read_text(encoding="utf-8").encode(), check=True)
+            print(f"[INFO] Copied {filepath.name} to clipboard via {tool}", file=sys.stderr)
+            return
+    print("[WARNING] no clipboard tool found (wl-copy, pbcopy, clip)", file=sys.stderr)
+
 
 def main():
     parser = argparse.ArgumentParser(prog='prime_agent_session_parser.py')
@@ -274,19 +255,16 @@ def main():
     if args.command == 'summarize':
         print(f"[INFO] Summarizing: {args.input}", file=sys.stderr)
         verbose = getattr(args, 'verbose', False)
-        DEBUG = verbose or os.getenv('DEBUG', '').lower() in ('1', 'true')
+        verbose = verbose or os.getenv('DEBUG', '').lower() in ('1', 'true')
 
-        messages = list(read_jsonl(args.input))
-        pairs = group_into_qa_pairs(messages)
+        messages = list(read_jsonl(args.input, verbose=verbose))
+        pairs = group_into_qa_pairs(messages, verbose=verbose)
 
         if not pairs:
             print("[WARNING] No Q&A pairs found", file=sys.stderr)
             sys.exit(1)
 
-        global url
-        url = args.api_url
-
-        summary_md = generate_summary(pairs, api_url=args.api_url)
+        summary_md = generate_summary(pairs, api_url=args.api_url, verbose=verbose)
         output_file = args.output
 
         output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -299,11 +277,11 @@ def main():
             copy_to_clipboard(output_file)
 
     elif args.command == 'export':
-        verbose = getattr(args, 'verbose', False)
+        verbose = getattr(args, 'verbose', False) or os.getenv('DEBUG', '').lower() in ('1', 'true')
 
         print(f"[INFO] Exporting: {args.input}", file=sys.stderr)
-        messages = list(read_jsonl(args.input))
-        pairs = group_into_qa_pairs(messages)
+        messages = list(read_jsonl(args.input, verbose=verbose))
+        pairs = group_into_qa_pairs(messages, verbose=verbose)
 
         if not pairs:
             print("[WARNING] No Q&A pairs found", file=sys.stderr)
