@@ -1,0 +1,1 @@
+- Added a story runner that executes the merida interaction stories as headless tests against the stub daemon.
