@@ -1,0 +1,101 @@
+{
+  "description": "Idle session whose transcript has one user row \"hello\" and one assistant row \"hi back\" (real wire shapes).",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_attach",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_start",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "timestamp": 1
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_attach",
+      "delay_ms": 0,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_end",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "timestamp": 1
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_attach",
+      "delay_ms": 0,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_start",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "timestamp": 2
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_attach",
+      "delay_ms": 0,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_end",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi back"
+              }
+            ],
+            "timestamp": 2
+          }
+        }
+      }
+    }
+  ]
+}

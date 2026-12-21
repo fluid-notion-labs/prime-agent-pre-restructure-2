@@ -1,0 +1,33 @@
+{
+  "description": "Session mid-turn: agent_start arrives after attach and agent_end never does; prompts are accepted.",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_attach",
+      "delay_ms": 100,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "agent_start"
+        }
+      }
+    }
+  ]
+}

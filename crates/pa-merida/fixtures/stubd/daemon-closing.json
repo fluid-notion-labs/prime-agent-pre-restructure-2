@@ -1,0 +1,30 @@
+{
+  "description": "Idle session; the daemon announces daemon_closing 500 ms after attach.",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_attach",
+      "delay_ms": 500,
+      "frame": {
+        "type": "daemon_closing",
+        "reason": "stub shutdown"
+      }
+    }
+  ]
+}

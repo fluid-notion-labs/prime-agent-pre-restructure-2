@@ -1,0 +1,271 @@
+{
+  "description": "Streamed reply with four text_delta events; the user echo is \"stream me\"; final text \"one two three four\".",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "agent_start"
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_start",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "stream me"
+              }
+            ],
+            "timestamp": 1
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_end",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "stream me"
+              }
+            ],
+            "timestamp": 1
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_start",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "timestamp": 2
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 60,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_update",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one "
+              }
+            ],
+            "timestamp": 2
+          },
+          "assistantMessageEvent": {
+            "type": "text_delta",
+            "contentIndex": 0,
+            "delta": "one "
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 60,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_update",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one two "
+              }
+            ],
+            "timestamp": 2
+          },
+          "assistantMessageEvent": {
+            "type": "text_delta",
+            "contentIndex": 0,
+            "delta": "two "
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 60,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_update",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one two three "
+              }
+            ],
+            "timestamp": 2
+          },
+          "assistantMessageEvent": {
+            "type": "text_delta",
+            "contentIndex": 0,
+            "delta": "three "
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 60,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_update",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one two three four"
+              }
+            ],
+            "timestamp": 2
+          },
+          "assistantMessageEvent": {
+            "type": "text_delta",
+            "contentIndex": 0,
+            "delta": "four"
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 60,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_end",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one two three four"
+              }
+            ],
+            "timestamp": 2
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "turn_end",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "one two three four"
+              }
+            ],
+            "timestamp": 2
+          },
+          "toolResults": []
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "agent_end",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "stream me"
+                }
+              ],
+              "timestamp": 1
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "one two three four"
+                }
+              ],
+              "timestamp": 2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

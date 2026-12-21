@@ -1,0 +1,34 @@
+{
+  "description": "Idle session with two subagent tasks task-0 and task-1.",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [
+      {
+        "id": "task-0",
+        "sessionName": "task-0",
+        "status": "completed",
+        "durationMs": 0
+      },
+      {
+        "id": "task-1",
+        "sessionName": "task-1",
+        "status": "completed",
+        "durationMs": 0
+      }
+    ],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": []
+}

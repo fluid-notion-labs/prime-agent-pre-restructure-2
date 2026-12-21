@@ -1,0 +1,152 @@
+{
+  "description": "Reply with no text blocks at all; the user echo is \"ping\".",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "events": [
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "agent_start"
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_start",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "ping"
+              }
+            ],
+            "timestamp": 1
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_end",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "ping"
+              }
+            ],
+            "timestamp": 1
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_start",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "timestamp": 2
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 60,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "message_end",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "timestamp": 2
+          }
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "turn_end",
+          "message": {
+            "role": "assistant",
+            "content": [],
+            "timestamp": 2
+          },
+          "toolResults": []
+        }
+      }
+    },
+    {
+      "trigger": "after_prompt",
+      "delay_ms": 50,
+      "frame": {
+        "type": "session_event",
+        "activeSessionId": "stub-sess-1",
+        "event": {
+          "type": "agent_end",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "ping"
+                }
+              ],
+              "timestamp": 1
+            },
+            {
+              "role": "assistant",
+              "content": [],
+              "timestamp": 2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
