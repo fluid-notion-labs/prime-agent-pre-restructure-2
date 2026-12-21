@@ -132,11 +132,13 @@ impl TranscriptModel {
             return false;
         };
         if !matches!(row, TranscriptRow::Assistant { .. }) {
-            return if kind == "message_end" {
-                false
-            } else {
-                self.push_deduped(event)
-            };
+            // A start always adds a row (the same text may be sent twice); the
+            // update and end of that message repeat the row just added.
+            if kind != "message_start" && self.rows.last() == Some(&row) {
+                return false;
+            }
+            self.rows.push(row);
+            return true;
         }
         let open =
             self.streaming && matches!(self.rows.last(), Some(TranscriptRow::Assistant { .. }));
@@ -389,5 +391,16 @@ mod tests {
         model.apply_event(&json!({ "type": "message_end", "message": empty }));
         model.apply_event(&json!({ "type": "turn_end", "message": empty }));
         assert_eq!(model.rows().len(), 1);
+    }
+
+    #[test]
+    fn the_same_user_text_sent_twice_makes_two_rows() {
+        let mut model = TranscriptModel::default();
+        let user = json!({ "role": "user", "content": [{ "type": "text", "text": "yes" }], "timestamp": 1 });
+        for _ in 0..2 {
+            model.apply_event(&json!({ "type": "message_start", "message": user }));
+            model.apply_event(&json!({ "type": "message_end", "message": user }));
+        }
+        assert_eq!(model.rows().len(), 2, "rows: {:?}", model.rows());
     }
 }
