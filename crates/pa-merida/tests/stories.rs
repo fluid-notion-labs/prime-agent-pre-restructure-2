@@ -262,11 +262,12 @@ fn parse_step(text: &str) -> Result<Step, String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Node {
     id: u64,
+    key: String,
     role: String,
     label: String,
     description: String,
     value: String,
-    children: Vec<u64>,
+    children: Vec<String>,
 }
 
 struct World {
@@ -386,8 +387,9 @@ fn nodes(cx: &mut VisualTestContext) -> Vec<Node> {
     tree["nodes"]
         .as_object()
         .expect("nodes map")
-        .values()
-        .map(|node| Node {
+        .iter()
+        .map(|(key, node)| Node {
+            key: key.clone(),
             id: node["accesskit_id"].as_str().and_then(|id| id.parse().ok()).unwrap_or_default(),
             role: text(&node["aria"]["role"]),
             label: text(&node["aria"]["label"]),
@@ -395,19 +397,15 @@ fn nodes(cx: &mut VisualTestContext) -> Vec<Node> {
             value: text(&node["aria"]["value"]),
             children: node["children"]
                 .as_array()
-                .map(|ids| {
-                    ids.iter()
-                        .filter_map(|id| id.as_u64().or_else(|| id.as_str().and_then(|id| id.parse().ok())))
-                        .collect()
-                })
+                .map(|keys| keys.iter().filter_map(|key| key.as_str().map(str::to_owned)).collect())
                 .unwrap_or_default(),
         })
         .collect()
 }
 
-fn descendant(nodes: &[Node], ancestor: &Node, id: u64) -> bool {
+fn descendant(nodes: &[Node], ancestor: &Node, key: &str) -> bool {
     ancestor.children.iter().any(|child| {
-        *child == id || nodes.iter().find(|node| node.id == *child).is_some_and(|node| descendant(nodes, node, id))
+        child == key || nodes.iter().find(|node| node.key == *child).is_some_and(|node| descendant(nodes, node, key))
     })
 }
 
@@ -424,7 +422,7 @@ fn resolve(nodes: &[Node], target: &Target) -> Vec<Node> {
             None => true,
             Some((role, name)) => nodes
                 .iter()
-                .any(|parent| matches(parent, role, name, false) && descendant(nodes, parent, node.id)),
+                .any(|parent| matches(parent, role, name, false) && descendant(nodes, parent, &node.key)),
         })
         .cloned()
         .collect()
