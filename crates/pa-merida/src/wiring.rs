@@ -476,10 +476,15 @@ mod tests {
             "event": { "type": "message", "message": { "role": "assistant",
                 "content": [{ "type": "text", "text": "hello" }] } }
         });
+        let agent_end = json!({
+            "type": "session_event",
+            "activeSessionId": "abc",
+            "event": { "type": "agent_end", "messages": [] }
+        });
         let (socket_path, _prompts) = serve_scripted(
             dir.path(),
             json!({ "sessions": [{ "id": "s1", "activeSessionId": "abc" }] }),
-            vec![snapshot, event],
+            vec![snapshot, event, agent_end],
             false,
         )
         .await;
@@ -534,7 +539,7 @@ mod tests {
         assert_eq!(
             busy,
             vec![false],
-            "an assistant message ends the busy state"
+            "agent_end ends the busy state"
         );
     }
 
