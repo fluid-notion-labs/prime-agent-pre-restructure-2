@@ -1,5 +1,7 @@
 # Feature: Composer Motions & Word Kill
 
+`@stub:idle`
+
 **Status**: written
 **Note**: Keys Alt-Left, Alt-Backspace, Ctrl-Y are in composer.rs.
 

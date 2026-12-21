@@ -1,4 +1,4 @@
-`@idle-session`
+`@idle-session` `@stub:idle`
 
 # Feature: Click the composer to focus it
 

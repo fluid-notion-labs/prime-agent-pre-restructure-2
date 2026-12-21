@@ -12,7 +12,9 @@ Merida attaches to ONE session at start: `PA_MERIDA_SESSION` if set and listed, 
 
 ## Scenario: Start on the chosen session
 
-`@real-daemon` or a stub with two sessions
+`@needs-fixture`
+
+Needs a stub fixture with two sessions and distinct snapshots (stubd has no per-session snapshot yet) and a runner step that sets `PA_MERIDA_SESSION`. The real daemon also works (`@real-daemon`).
 
 * Given the daemon has sessions "alpha" and "beta"
 * When merida starts with `PA_MERIDA_SESSION` set to the id of "beta"

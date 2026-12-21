@@ -1,4 +1,4 @@
-`@offline`
+`@offline` `@stub:turn-error`
 
 # Feature: Send error is shown when the daemon cannot reach the model
 

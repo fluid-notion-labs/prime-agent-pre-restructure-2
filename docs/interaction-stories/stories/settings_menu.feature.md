@@ -1,5 +1,7 @@
 # Feature: Settings Menu Keyboard Flow
 
+`@stub:idle`
+
 **Status**: written
 **Note**: Menu items today: Settings, Model, About. Enter closes the menu.
 

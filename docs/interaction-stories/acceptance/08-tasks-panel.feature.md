@@ -12,6 +12,8 @@ Ctrl-T shows the tasks panel as `group "tasklist"` holding `list "tasklist"`. He
 
 ## Scenario: Toggle with Ctrl-T
 
+`@stub:tasks-2`
+
 * Given merida is attached to a session with two tasks "task-0" and "task-1"
 * When I press Ctrl-T
 * Then the group "tasklist" exists within 2s
@@ -22,12 +24,18 @@ Ctrl-T shows the tasks panel as `group "tasklist"` holding `list "tasklist"`. He
 
 ## Scenario: Escape returns to chat
 
+`@stub:tasks-2`
+
 * When I press Ctrl-T
 * And I press Escape
 * Then no group "tasklist" is visible
 * And the textbox "Message" exists
 
 ## Scenario: Move the selection
+
+`@stub:tasks-2` `@needs-step`
+
+Needs a runner step that reads which row is selected; the a11y tree has no selected-row attribute asserted yet.
 
 * When I press Ctrl-T
 * And I press Down
@@ -36,6 +44,8 @@ Ctrl-T shows the tasks panel as `group "tasklist"` holding `list "tasklist"`. He
 * Then the first row is selected
 
 ## Scenario: No tasks
+
+`@stub:idle`
 
 * Given merida is attached to a session with no tasks
 * When I press Ctrl-T

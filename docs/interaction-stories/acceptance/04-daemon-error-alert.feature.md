@@ -26,7 +26,11 @@ When the model fails, the user sees an alert in the status bar and can dismiss i
 
 `@stub:turn-error`
 
-* Given the alert "Error" is visible
+* Given merida is attached to an idle session
+* When I click the textbox "Message"
+* And I type "this will fail"
+* And I press Enter
+* Then the alert "Error" exists within 3s
 * When I click the button "Dismiss"
 * Then the alert "Error" disappears within 2s
 * And the status bar shows the socket path again
@@ -36,7 +40,13 @@ When the model fails, the user sees an alert in the status bar and can dismiss i
 
 `@stub:error-then-ok`
 
-* Given the alert "Error" was dismissed
+* Given merida is attached to an idle session
+* When I click the textbox "Message"
+* And I type "first try"
+* And I press Enter
+* Then the alert "Message could not be sent" exists within 3s
+* When I click the button "Dismiss"
+* Then the alert "Message could not be sent" disappears within 2s
 * When I click the textbox "Message"
 * And I type "second try"
 * And I press Enter

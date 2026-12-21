@@ -1,5 +1,7 @@
 # Feature: Tasklist Detail Inspection
 
+`@stub:tasks-2`
+
 **Status**: written
 **Note**: Needs fixture `crates/pa-merida/fixtures/tasks.json` via `PA_MERIDA_TASK_FIXTURE` (debug build). Rows are named by task name.
 

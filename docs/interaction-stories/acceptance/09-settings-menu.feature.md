@@ -12,6 +12,8 @@ The menu button is `button "Settings menu"` (name becomes `Settings menu, open` 
 
 ## Scenario: Open and close with the mouse
 
+`@stub:idle`
+
 * Given merida is attached to an idle session
 * When I click the button "Settings menu"
 * Then the menu "settings-menu" exists within 2s
@@ -21,6 +23,8 @@ The menu button is `button "Settings menu"` (name becomes `Settings menu, open` 
 
 ## Scenario: Open and close with the keyboard
 
+`@stub:idle`
+
 * When I press Ctrl-comma
 * Then the menu "settings-menu" exists within 2s
 * When I press Down
@@ -28,6 +32,8 @@ The menu button is `button "Settings menu"` (name becomes `Settings menu, open` 
 * Then no menu "settings-menu" is visible
 
 ## Scenario: Escape closes the menu
+
+`@stub:idle`
 
 * When I press Ctrl-comma
 * And I press Escape

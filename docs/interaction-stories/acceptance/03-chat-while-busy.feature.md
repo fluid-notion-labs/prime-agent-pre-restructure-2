@@ -32,7 +32,9 @@ While a turn runs, merida shows `Thinking` (`status_bar.rs:84`). A send during a
 
 ## Scenario: A rejected message shows an alert
 
-`@stub:busy-reject` (debug build, `PA_MERIDA_REJECT_BUSY=1`)
+`@stub:busy-reject`
+
+The stub rejects the first prompt with `success:false`, so the debug seam `PA_MERIDA_REJECT_BUSY=1` is not needed here.
 
 * Given merida is attached to a busy session
 * When I click the textbox "Message"

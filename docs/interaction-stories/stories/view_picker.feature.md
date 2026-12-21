@@ -1,5 +1,7 @@
 # Feature: View Picker Open & Close
 
+`@stub:idle`
+
 **Status**: written
 
 **Priority**: P2

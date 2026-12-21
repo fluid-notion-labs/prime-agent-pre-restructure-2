@@ -19,7 +19,16 @@ With many rows the transcript scrolls. PageUp/PageDown move by 300 px, Ctrl-Home
 * Then the list_item "message 1" in list "Transcript" is visible within 2s
 * When I press Ctrl-End
 * Then the list_item "message 200" in list "Transcript" is visible within 2s
-* When I press PageUp
+
+## Scenario: PageUp moves the view up
+
+`@stub:long-history` `@needs-step`
+
+Needs a runner step that reads the scroll offset or the first visible row. The a11y tree lists all 200 rows whether or not they are on screen.
+
+* Given merida is attached to a session with 200 messages "message 1" to "message 200"
+* When I press Ctrl-End
+* And I press PageUp
 * Then the list_item "message 200" in list "Transcript" is not visible
 
 ## Scenario: A new row while scrolled up

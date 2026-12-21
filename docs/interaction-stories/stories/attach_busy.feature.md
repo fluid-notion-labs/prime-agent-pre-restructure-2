@@ -1,4 +1,4 @@
-`@busy-session`
+`@busy-session` `@stub:busy-queue`
 
 # Feature: Attach merida to a session that is already mid-turn
 

@@ -12,6 +12,8 @@ Merida tries to connect 3 times (1 s then 2 s apart, `wiring.rs:19-21`), then sh
 
 ## Scenario: No daemon is running
 
+`@no-daemon`
+
 * Given no daemon listens on the default socket
 * When merida starts
 * Then the label "Connecting" exists within 2s
@@ -21,6 +23,8 @@ Merida tries to connect 3 times (1 s then 2 s apart, `wiring.rs:19-21`), then sh
 * And no alert is visible
 
 ## Scenario: Typing while Disconnected does not crash
+
+`@no-daemon`
 
 * Given merida is Disconnected
 * When I click the textbox "Message"
@@ -52,6 +56,8 @@ The local echo row is shown even though nothing can be sent (`composer.rs:56-67`
 * Then the label "Connected" exists within 10s
 
 ## Scenario: The daemon stops while merida is open
+
+`@stub:daemon-closing`
 
 * Given merida is Connected
 * When the daemon sends `daemon_closing` or closes the socket

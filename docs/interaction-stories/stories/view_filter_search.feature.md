@@ -1,5 +1,7 @@
 # Feature: View Filter Query Search
 
+`@stub:idle`
+
 **Status**: written
 **Note**: Typing into vp-query: confirm the filter narrows rows. Row names are `<label>, [current, ]group <group>`, so use substring match `~"Bash"`.
 

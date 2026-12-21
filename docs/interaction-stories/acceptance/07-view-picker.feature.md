@@ -12,6 +12,8 @@ Ctrl-P opens `group "view-picker"` with `textbox "vp-query"` and `list "vp-resul
 
 ## Background
 
+`@stub:history`
+
 * Given merida is attached to a session whose transcript has one user row "hello" and one assistant row "hi back"
 
 ## Scenario: Open, filter, select

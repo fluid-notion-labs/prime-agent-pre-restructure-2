@@ -1,5 +1,7 @@
 # Feature: View Filter Selection & Commit
 
+`@stub:idle`
+
 **Status**: written
 **Note**: Row names are `<label>, [current, ]group <group>`, so use substring match.
 

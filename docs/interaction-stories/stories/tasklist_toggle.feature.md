@@ -1,5 +1,7 @@
 # Feature: Tasklist Full-Screen Toggle
 
+`@stub:idle`
+
 **Status**: written
 
 **Priority**: P2

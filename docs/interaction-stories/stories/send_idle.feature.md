@@ -1,4 +1,4 @@
-`@idle-session`
+`@idle-session` `@stub:idle`
 
 # Feature: Send a message while idle
 

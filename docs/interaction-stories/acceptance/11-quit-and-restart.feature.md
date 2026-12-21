@@ -33,6 +33,10 @@ The transcript lives in the daemon session, not in merida. On restart merida att
 
 ## Scenario: The sidebar is not re-seeded
 
+`@needs-step`
+
+Needs a runner step that points merida at a state dir holding a sidebar database, and a restart step.
+
 * Given the sidebar database already exists in the merida state dir
 * When I start merida
 * Then the tree "sidebar" shows the same rows as before

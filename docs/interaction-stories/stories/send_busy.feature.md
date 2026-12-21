@@ -1,4 +1,4 @@
-`@busy-session`
+`@busy-session` `@stub:busy-queue`
 
 # Feature: Send a message while the agent is busy
 
@@ -21,6 +21,8 @@ Motivating bug: a message sent during a mid-turn is silently dropped (daemon rep
 * And the daemon receives a prompt command within 3s
 
 ## Scenario: Error is surfaced when daemon rejects the message
+
+`@stub:busy-reject`
 
 Covers the case where the daemon returns `success:false` and merida must show an alert rather than silently dropping the message.
 
