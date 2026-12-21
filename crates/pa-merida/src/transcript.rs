@@ -52,6 +52,9 @@ pub struct TranscriptModel {
     rows: Vec<TranscriptRow>,
     /// Set when a session replaced or resynced and the rows were rebuilt.
     generation: u64,
+    /// True between an assistant `message_start` and its `message_end`: the
+    /// trailing assistant row is the one being streamed.
+    streaming: bool,
 }
 
 impl TranscriptModel {
@@ -69,6 +72,7 @@ impl TranscriptModel {
     pub fn fill_snapshot(&mut self, messages: &[Value]) -> bool {
         let rows = messages.iter().filter_map(message_row).collect::<Vec<_>>();
         let changed = rows != self.rows;
+        self.streaming = false;
         if changed {
             self.rows = rows;
             self.generation += 1;
@@ -85,18 +89,10 @@ impl TranscriptModel {
             .and_then(Value::as_str)
             .unwrap_or_default();
         match kind {
-            "message_start" | "message" => {
-                let Some(row) = message_row(&event.get("message").cloned().unwrap_or(Value::Null))
-                else {
-                    return false;
-                };
-                let key = row.key();
-                if self.rows.iter().any(|existing| existing.key() == key) {
-                    return false;
-                }
-                self.rows.push(row);
-                true
+            "message_start" | "message_update" | "message_end" => {
+                self.apply_message_event(kind, event)
             }
+            "message" => self.push_deduped(event),
             "message_delta" | "text_delta" => {
                 // Streaming text: fold into the trailing assistant row.
                 let Some(delta) = event.get("delta").and_then(Value::as_str) else {
@@ -112,6 +108,56 @@ impl TranscriptModel {
             }
             _ => false,
         }
+    }
+
+    /// Append a row unless an identical one exists (replayed events).
+    fn push_deduped(&mut self, event: &Value) -> bool {
+        let Some(row) = message_row(&event.get("message").cloned().unwrap_or(Value::Null)) else {
+            return false;
+        };
+        let key = row.key();
+        if self.rows.iter().any(|existing| existing.key() == key) {
+            return false;
+        }
+        self.rows.push(row);
+        true
+    }
+
+    /// The real daemon lifecycle: `message_start` opens a row, `message_update`
+    /// carries the full text so far in `message`, `message_end` the final text.
+    /// Assistant events always edit the one open row, never add another.
+    fn apply_message_event(&mut self, kind: &str, event: &Value) -> bool {
+        let message = event.get("message").cloned().unwrap_or(Value::Null);
+        let Some(row) = message_row(&message) else {
+            return false;
+        };
+        if !matches!(row, TranscriptRow::Assistant { .. }) {
+            return if kind == "message_end" {
+                false
+            } else {
+                self.push_deduped(event)
+            };
+        }
+        let open =
+            self.streaming && matches!(self.rows.last(), Some(TranscriptRow::Assistant { .. }));
+        if kind == "message_end" {
+            self.streaming = false;
+        } else if kind == "message_start" {
+            self.streaming = true;
+        }
+        if open {
+            let last = self.rows.last_mut().expect("open row exists");
+            if *last == row {
+                return false;
+            }
+            *last = row;
+            return true;
+        }
+        if kind == "message_end" && self.rows.last() == Some(&row) {
+            return false;
+        }
+        self.rows.push(row);
+        true
     }
 }
 
@@ -284,6 +330,64 @@ mod tests {
         }));
         assert!(matches!(&model.rows()[0], TranscriptRow::User { text } if text == "two parts"));
         model.apply_event(&json!({ "type": "session_resynced" }));
+        assert_eq!(model.rows().len(), 1);
+    }
+
+    fn real_reply_events() -> Vec<Value> {
+        let script: Value = serde_json::from_str(include_str!("../fixtures/stubd/reply-ok.json"))
+            .expect("reply-ok.json parses");
+        script["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .map(|e| e["frame"]["event"].clone())
+            .collect()
+    }
+
+    #[test]
+    fn real_daemon_reply_renders_one_assistant_row() {
+        let mut model = TranscriptModel::default();
+        for event in real_reply_events() {
+            model.apply_event(&event);
+        }
+        assert_eq!(
+            model.rows(),
+            &[
+                TranscriptRow::User {
+                    text: "hello".into()
+                },
+                TranscriptRow::Assistant {
+                    text: "hi back".into(),
+                    thinking: String::new(),
+                    has_tool_calls: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn second_turn_adds_a_second_assistant_row() {
+        let mut model = TranscriptModel::default();
+        for _ in 0..2 {
+            for event in real_reply_events() {
+                model.apply_event(&event);
+            }
+        }
+        let assistants = model
+            .rows()
+            .iter()
+            .filter(|row| matches!(row, TranscriptRow::Assistant { .. }))
+            .count();
+        assert_eq!(assistants, 2, "rows: {:?}", model.rows());
+    }
+
+    #[test]
+    fn empty_reply_does_not_crash_and_stays_one_row() {
+        let mut model = TranscriptModel::default();
+        let empty = json!({ "role": "assistant", "content": [], "timestamp": 2 });
+        model.apply_event(&json!({ "type": "message_start", "message": empty }));
+        model.apply_event(&json!({ "type": "message_end", "message": empty }));
+        model.apply_event(&json!({ "type": "turn_end", "message": empty }));
         assert_eq!(model.rows().len(), 1);
     }
 }
