@@ -6,6 +6,7 @@ Usage:
   run-release.py <name|next|current> [-- <args>]  run a named drop
   run-release.py --list              print table and exit
   run-release.py --info <name>       print BUILD.txt and exit
+  run-release.py --bin <name> <drop> run another binary from the drop (default pa-merida)
   run-release.py --state <dir>       set per-drop state dir (--state auto for default)
   run-release.py --selftest          run internal self-test and exit
 """
@@ -195,16 +196,19 @@ def build_env(drop: dict, state_dir: Optional[str]):
     return env, resolved
 
 
-def run_drop(drop: dict, extra_args: list, state_dir: Optional[str]):
+DEFAULT_BIN = "pa-merida"
+
+
+def run_drop(drop: dict, extra_args: list, state_dir: Optional[str], bin_name: str = DEFAULT_BIN):
     env, resolved_state = build_env(drop, state_dir)
-    binary = drop["path"] / "prime-agent"
+    binary = drop["path"] / bin_name
     if not binary.exists():
         print(f"error: binary not found: {binary}", file=sys.stderr)
         sys.exit(1)
     commit = short_commit(drop["commit"])
     state_msg = f"  state: {resolved_state}" if resolved_state else "  state: (default ~/.prime)"
     print(f"▶  {drop['name']}  commit={commit}{state_msg}")
-    os.execve(str(binary), ["prime-agent"] + extra_args, env)
+    os.execve(str(binary), [bin_name] + extra_args, env)
 
 
 # ---------------------------------------------------------------------------
@@ -215,7 +219,7 @@ HINT_LIST = "↑↓ move  Enter=run  i=info  q=quit"
 HINT_INFO = "↑↓/PgUp/PgDn/Home/End scroll  Esc/q=back"
 
 
-def run_curses_ui(drops: list, state_dir: Optional[str]):
+def run_curses_ui(drops: list, state_dir: Optional[str], bin_name: str = DEFAULT_BIN):
     if not drops:
         print("No drops found.")
         return
@@ -300,7 +304,7 @@ def run_curses_ui(drops: list, state_dir: Optional[str]):
                 sel = (sel + 1) % n
             elif ch in (ord('\n'), ord('\r'), curses.KEY_ENTER):
                 curses.endwin()
-                run_drop(drops[sel], [], state_dir)
+                run_drop(drops[sel], [], state_dir, bin_name)
                 return
             elif ch == ord('i'):
                 show_info(drops[sel])
@@ -338,13 +342,15 @@ def run_selftest():
                 f"# written_by: test\n"
                 f"# name: {dname}\n"
             )
-            fake = d / "prime-agent"
-            fake.write_text(
-                "#!/bin/sh\n"
-                'echo "PATH_HEAD=$(echo $PATH | cut -d: -f1)"\n'
-                'echo "ARGS=$@"\n'
-            )
-            fake.chmod(fake.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            for bname in ("pa-merida", "prime-agent"):
+                fake = d / bname
+                fake.write_text(
+                    "#!/bin/sh\n"
+                    f'echo "BIN={bname}"\n'
+                    'echo "PATH_HEAD=$(echo $PATH | cut -d: -f1)"\n'
+                    'echo "ARGS=$@"\n'
+                )
+                fake.chmod(fake.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
         (rdir / "next").symlink_to("bob-builder")
 
@@ -400,7 +406,16 @@ def run_selftest():
         assert "ARGS=--headless -p hi" in r.stdout, f"arg passthrough: {r.stdout!r}"
         print("  PASS: args passed through to binary")
 
-        # 8. curses module importable (smoke)
+        # 8. default binary is pa-merida; --bin picks another
+        r = run("alice-wonder")
+        assert "BIN=pa-merida" in r.stdout, f"default bin: {r.stdout!r} {r.stderr!r}"
+        r = run("--bin", "prime-agent", "alice-wonder")
+        assert "BIN=prime-agent" in r.stdout, f"--bin: {r.stdout!r} {r.stderr!r}"
+        r = run("--bin", "nope", "alice-wonder")
+        assert r.returncode == 1 and "binary not found" in r.stderr, f"missing bin: {r.returncode} {r.stderr!r}"
+        print("  PASS: default bin pa-merida, --bin prime-agent, missing bin errors")
+
+        # 9. curses module importable (smoke)
         import curses as _c
         print("  PASS: curses importable")
 
@@ -425,6 +440,7 @@ def main():
     p.add_argument("--info", metavar="NAME",      help="Print BUILD.txt for a drop and exit")
     p.add_argument("--state", metavar="DIR",      help="State dir; 'auto' = /mnt/data/releases/cfg/prime/<name>/")
     p.add_argument("--all",  action="store_true", help="Include timestamp-named drops")
+    p.add_argument("--bin",  default=DEFAULT_BIN, metavar="NAME", help=f"Binary in the drop to run (default {DEFAULT_BIN})")
     p.add_argument("--selftest", action="store_true", help="Run self-test and exit")
 
     # Split off everything after '--' before argparse sees it
@@ -475,14 +491,14 @@ def main():
             _, resolved = build_env(drop, args.state)
             print(resolved or "(default)")
             sys.exit(0)
-        run_drop(drop, extra, args.state)
+        run_drop(drop, extra, args.state, args.bin)
         return
 
     # Interactive TTY mode
     if not drops:
         print("No drops found in", rdir)
         sys.exit(1)
-    run_curses_ui(drops, args.state)
+    run_curses_ui(drops, args.state, args.bin)
 
 
 if __name__ == "__main__":
