@@ -1,0 +1,1 @@
+- Merida: capital letters and shifted symbols can be typed again in the composer and the view picker.
