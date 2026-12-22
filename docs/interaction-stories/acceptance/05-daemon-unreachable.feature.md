@@ -30,10 +30,10 @@ Merida tries to connect 3 times (1 s then 2 s apart, `wiring.rs:19-21`), then sh
 * When I click the textbox "Message"
 * And I type "anyone there"
 * And I press Enter
-* Then the list_item "anyone there" in list "Transcript" exists
+* Then the alert "Not connected to a session yet; message not sent." exists within 3s
 * And merida is still running
 
-The local echo row is shown even though nothing can be sent (`composer.rs:56-67`). No alert is raised for a disconnected send (suspect: the outbox is never drained). Decide whether that is wanted.
+The composer does not echo the text or send it. It raises an alert instead (`composer.rs`, `send`).
 
 ## Scenario: The daemon runs but has no live session
 
