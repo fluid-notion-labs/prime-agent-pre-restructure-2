@@ -1425,6 +1425,21 @@ mod tests {
     }
 
     #[test]
+    fn prompt_mode_roundtrip_and_absent_key() {
+        rt::<DaemonCommand>(
+            r#"{"type":"prompt","activeSessionId":"s1","message":"m","mode":"idea"}"#,
+        );
+        let plain: DaemonCommand =
+            serde_json::from_str(r#"{"type":"prompt","activeSessionId":"s1","message":"m"}"#)
+                .unwrap();
+        let DaemonCommand::Prompt { input, .. } = &plain else {
+            panic!("expected prompt");
+        };
+        assert_eq!(input.mode, None);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("mode"));
+    }
+
+    #[test]
     fn worker_register_roundtrip() {
         rt::<DaemonCommand>(
             r#"{"type":"worker_register","activeSessionId":"abc123def456","sessionId":"s-uuid","socketPath":"/tmp/w.sock","workerInstanceId":"inst-1","token":"tok","pid":4242}"#,
