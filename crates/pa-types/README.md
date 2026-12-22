@@ -9,6 +9,7 @@ The single shared vocabulary crate. Nothing else is shared between crates.
 Daemon wire mechanics shared by the serving side (pa-daemon) and clients (pa-tui/pa-cli) live here because pa-tui depends on pa-types alone:
 - `daemon::framing`: the private-frame codec of the worker socket (direct-attach clients speak it too).
 - `daemon::plane`: the session/control command-plane table (worker-side peer gating and client-side socket routing both read it).
+- `daemon::PromptMode`: the optional `mode` (`chat`|`idea`) on `PromptInput`; absent means chat.
 - `daemon::{DaemonPeerTransportTicket, DaemonWorkerPeerGrant, DaemonPeerCommand}`: the direct-transport ticket and grant wire shapes.
 - `goal`: the thread-goal wire state (`GoalState`/`GoalStatus`) shared by the goal engine (pa-core), the daemon wire (`goal_update` session events and the attach snapshot's `state.goal`), and the TUI (announcement rows, tray label). The goal *engine* (validation, accounting, continuation prompts) is pa-core's.
 - `inbox_notice`: the agent-inbox wire vocabulary (the inbox message class words, the notice rows' `inbox_notice` customType, the arrival/reminder class words, the `Agent inbox` sender identity) — one definition the session engine's row builder (pa-core), the daemon's queue lanes and strip provenance, and the TUI's decode all import (pa-tui cannot import the session engine, so a twin constant would drift silently).

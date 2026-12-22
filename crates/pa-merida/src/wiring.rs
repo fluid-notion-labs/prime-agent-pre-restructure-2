@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use pa_types::daemon::PromptMode;
 use serde_json::Value;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tracing::debug;
@@ -317,7 +318,7 @@ async fn pump(
                     let ui = ui.clone();
                     tokio::spawn(async move {
                         if let Err(error) =
-                            sender.send_prompt(&session, &format!("[devforge] {notice}"), true).await
+                            sender.send_prompt(&session, &format!("[devforge] {notice}"), true, PromptMode::Chat).await
                         {
                             eprintln!("pa-merida: devforge notice send failed: {error:#}");
                             let _ = ui.send(UiUpdate::Error(format!("send failed: {error:#}")));
@@ -356,7 +357,7 @@ async fn pump(
                     #[cfg(not(debug_assertions))]
                     let queue_if_busy = true;
                     tokio::spawn(async move {
-                        if let Err(error) = sender.send_prompt(&session, &text, queue_if_busy).await {
+                        if let Err(error) = sender.send_prompt(&session, &text, queue_if_busy, PromptMode::Chat).await {
                             eprintln!("pa-merida: send failed: {error:#}");
                             let _ = ui.send(UiUpdate::Error("Message could not be sent".to_owned()));
                         }
@@ -706,11 +707,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(
-            busy,
-            vec![false],
-            "agent_end ends the busy state"
-        );
+        assert_eq!(busy, vec![false], "agent_end ends the busy state");
     }
 
     #[tokio::test]

@@ -149,6 +149,7 @@ pub(crate) fn run_print_mode_via_daemon(options: &RunOptions) -> Result<Option<i
                         prefix_messages: None,
                         admission_id: None,
                         rlm_notice_nonce: None,
+                        mode: None,
                     },
                     rest: Map::default(),
                 };

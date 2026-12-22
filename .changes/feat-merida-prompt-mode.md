@@ -1,0 +1,1 @@
+- Added an optional `mode` (`chat` or `idea`) to the daemon prompt wire; chat prompts are unchanged.

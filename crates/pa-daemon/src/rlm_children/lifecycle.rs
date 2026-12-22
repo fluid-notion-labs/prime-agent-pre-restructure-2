@@ -339,6 +339,7 @@ impl SupervisorChildSessionsInner {
                 prefix_messages: None,
                 admission_id: None,
                 rlm_notice_nonce: None,
+                mode: None,
             },
             rest: Map::default(),
         };
@@ -961,6 +962,7 @@ impl SupervisorChildSessionsInner {
                 prefix_messages: None,
                 admission_id: None,
                 rlm_notice_nonce: Some(nonce),
+                mode: None,
             },
             rest: Map::default(),
         };
