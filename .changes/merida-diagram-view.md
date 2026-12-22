@@ -1,0 +1,1 @@
+- Added a 2D diagram view module for Merida (layered layout, pan/zoom, click-to-reference); not yet shown in the transcript.

@@ -13,6 +13,8 @@ pub mod demo_screen;
 pub mod demos;
 #[cfg(debug_assertions)]
 pub mod dev_relay;
+#[allow(dead_code)]
+mod diagram;
 pub mod devforge;
 pub mod devforge_panel;
 pub mod editing;
