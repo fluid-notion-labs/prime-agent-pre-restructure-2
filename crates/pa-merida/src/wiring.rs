@@ -819,6 +819,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn send_prompt_carries_idea_mode_and_leaves_chat_wire_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let (socket_path, mut prompts) = serve_scripted(dir.path(), json!({}), vec![], true).await;
+        let (client, _events) = DaemonClient::connect(&socket_path).await.unwrap();
+        client.attach("abc").await.unwrap();
+        for (mode, text) in [(PromptMode::Idea, "idea"), (PromptMode::Chat, "chat")] {
+            client.send_prompt("abc", text, true, mode).await.unwrap();
+        }
+        let mut modes = Vec::new();
+        while modes.len() < 2 {
+            let envelope = tokio::time::timeout(Duration::from_secs(2), prompts.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            if envelope.pointer("/command/type").and_then(Value::as_str) == Some("prompt") {
+                modes.push(envelope.pointer("/command/mode").cloned());
+            }
+        }
+        assert_eq!(modes, vec![Some(json!("idea")), None]);
+    }
+
+    #[tokio::test]
     async fn assistant_replies_with_devforge_lines_steer_the_daemon() {
         let dir = tempfile::tempdir().unwrap();
         let event = json!({
