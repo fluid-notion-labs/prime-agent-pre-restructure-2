@@ -9,7 +9,7 @@ use std::rc::Rc;
 use gpui::{
     accesskit, AppContext, Entity, Keystroke, TestAppContext, VisualTestContext, WindowHandle,
 };
-use pa_merida::app_state::{AppMode, AppState, MessageSink, TranscriptRow, UiUpdate};
+use pa_merida::app_state::{AppMode, AppState, ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
 use pa_merida::build_info::BuildInfo;
 use pa_merida::dev_relay::{
     dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
@@ -61,6 +61,12 @@ fn open_with_sink(
     });
     let state = cx.new(|_| AppState::new("/test/daemon.sock"));
     state.update(cx, |state, _| {
+        state.apply_update(
+            UiUpdate::Status(ConnectionStatus::Connected {
+                session: "test-session".to_owned(),
+            }),
+            &mut || {},
+        );
         state.apply_update(UiUpdate::Ready, &mut || {});
     });
     let window = cx.add_window({
@@ -312,6 +318,26 @@ fn relay_key_presses_type_into_the_composer_and_send(cx: &mut TestAppContext) {
         press(&app, cx, key);
     }
     assert_eq!(*app.sent.borrow(), vec!["hi".to_owned()]);
+}
+
+#[gpui::test]
+fn enter_without_a_session_sends_nothing_and_reports_an_error(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    app.state.update(cx, |state, _| {
+        state.set_status(ConnectionStatus::Disconnected);
+    });
+    for key in ["h", "i", "enter"] {
+        press(&app, cx, key);
+    }
+    assert!(app.sent.borrow().is_empty());
+    let (rows, error) = app.state.read_with(cx, |state, _| {
+        (state.transcript().to_vec(), state.send_error().map(str::to_owned))
+    });
+    assert_eq!(rows, vec![]);
+    assert_eq!(
+        error.as_deref(),
+        Some("Not connected to a session yet; message not sent.")
+    );
 }
 
 /// A stub daemon (`pa-merida-stubd`) playing one script, with the real wiring
