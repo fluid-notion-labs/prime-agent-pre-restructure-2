@@ -62,7 +62,8 @@ async fn run(
         return;
     };
 
-    let Some((client, events, session)) = discover_session(client, events).await else {
+    let Some((client, events, session)) = discover_session(client, events, &ui).await else {
+        let _ = ui.send(UiUpdate::Status(ConnectionStatus::Disconnected));
         return;
     };
     #[cfg(debug_assertions)]
@@ -97,26 +98,39 @@ async fn connect_with_retries(
 
 /// List the daemon's live sessions, attach to the one named by
 /// `PA_MERIDA_SESSION` (else the first), and return the client, its event
-/// stream, and the session id.
+/// stream, and the session id. With no live session it creates one; any
+/// failure is reported to the UI as an error.
 async fn discover_session(
     client: DaemonClient,
     events: UnboundedReceiver<DaemonEvent>,
+    ui: &UnboundedSender<UiUpdate>,
 ) -> Option<(DaemonClient, UnboundedReceiver<DaemonEvent>, String)> {
     let data = match client.list().await {
         Ok(data) => data,
         Err(error) => {
             eprintln!("pa-merida: session discovery: {error:#}");
+            let _ = ui.send(UiUpdate::Error(format!("Could not list sessions: {error}")));
             return None;
         }
     };
-    let Some(session) =
-        session_id_from_list(&data, std::env::var("PA_MERIDA_SESSION").ok().as_deref())
-    else {
-        eprintln!("pa-merida: no live daemon sessions to attach to");
-        return None;
+    let listed = session_id_from_list(&data, std::env::var("PA_MERIDA_SESSION").ok().as_deref());
+    let session = match listed {
+        Some(session) => session,
+        None => {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            match client.create(&cwd.display().to_string()).await {
+                Ok(session) => session,
+                Err(error) => {
+                    eprintln!("pa-merida: create session: {error:#}");
+                    let _ = ui.send(UiUpdate::Error(format!("Could not create a session: {error}")));
+                    return None;
+                }
+            }
+        }
     };
     if let Err(error) = client.attach(&session).await {
         eprintln!("pa-merida: attach {session}: {error:#}");
+        let _ = ui.send(UiUpdate::Error(format!("Could not attach to {session}: {error}")));
         return None;
     }
     Some((client, events, session))
@@ -396,6 +410,8 @@ mod tests {
                 }
                 let data = if command == "list" {
                     list_data.clone()
+                } else if command == "create" {
+                    json!({ "activeSessionId": "created" })
                 } else {
                     json!({})
                 };
@@ -459,6 +475,41 @@ mod tests {
             None
         );
         assert_eq!(session_id_from_list(&json!({}), None), None);
+    }
+
+    #[tokio::test]
+    async fn run_creates_a_session_when_the_daemon_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let (socket_path, _prompts) =
+            serve_scripted(dir.path(), json!({ "sessions": [] }), vec![], false).await;
+        let (_outbox, outbox_rx) = mpsc::unbounded_channel();
+        let (ui, mut ui_rx) = mpsc::unbounded_channel();
+        let (seam, _notices, _cmds) = crate::devforge::dead_seam();
+
+        tokio::spawn(run(socket_path, ui, outbox_rx, seam));
+
+        let mut statuses = Vec::new();
+        while let Ok(Some(update)) =
+            tokio::time::timeout(Duration::from_secs(2), ui_rx.recv()).await
+        {
+            if let UiUpdate::Status(status) = update {
+                let done = status == ConnectionStatus::Disconnected;
+                statuses.push(status);
+                if done {
+                    break;
+                }
+            }
+        }
+        assert_eq!(
+            statuses,
+            vec![
+                ConnectionStatus::Connecting,
+                ConnectionStatus::Connected {
+                    session: "created".to_owned()
+                },
+                ConnectionStatus::Disconnected,
+            ]
+        );
     }
 
     #[tokio::test]

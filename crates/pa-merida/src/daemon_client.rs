@@ -339,6 +339,42 @@ impl DaemonClient {
             .ok_or_else(|| anyhow!("Daemon list response carried no data."))
     }
 
+    /// Create a fresh session in `cwd`; returns its active session id.
+    ///
+    /// # Errors
+    ///
+    /// Transport failure, a daemon refusal, or a reply without an id.
+    pub async fn create(&self, cwd: &str) -> Result<String> {
+        let response = self
+            .request(DaemonCommand::Create {
+                id: None,
+                session_path: None,
+                continue_recent: None,
+                no_session: None,
+                name: None,
+                config: Some(serde_json::json!({ "cwd": cwd })),
+                telemetry_disabled: None,
+                runtime_metadata: None,
+                lifecycle: None,
+                env: None,
+                launch_env: None,
+                rest: Map::new(),
+            })
+            .await?;
+        if !response.success {
+            return Err(anyhow!(response
+                .error
+                .unwrap_or_else(|| "The daemon rejected create.".to_owned())));
+        }
+        response
+            .data
+            .as_ref()
+            .and_then(|data| data.get("activeSessionId").or_else(|| data.get("id")))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| anyhow!("Daemon create response carried no session id."))
+    }
+
     /// Queue a user prompt on the session (follow-up when it is mid-turn).
     /// A daemon rejection comes back as an error.
     /// Set `queue_if_busy` to `false` to get a hard rejection when the agent is mid-turn.

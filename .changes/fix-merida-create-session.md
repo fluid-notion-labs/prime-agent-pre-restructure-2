@@ -1,0 +1,1 @@
+- Fixed Merida chat doing nothing on a daemon with no sessions: it now creates a session, shows an error when it cannot, and no longer echoes messages typed before it is connected.

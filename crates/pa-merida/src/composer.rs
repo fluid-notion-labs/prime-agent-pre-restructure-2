@@ -8,7 +8,9 @@ use gpui::{
     MouseButton, MouseDownEvent, Render, Role, StyledText, TextRun, Window,
 };
 
-use crate::app_state::{AppMode, AppState, MessageSink, TranscriptRow};
+use crate::app_state::{
+    AppMode, AppState, ConnectionStatus, MessageSink, TranscriptRow, UiUpdate,
+};
 use crate::editing::{line_spans, Draft, Span, SpanKind};
 use crate::keymap::{lookup, Action, KeyTier};
 use crate::settings_menu::SettingsMenu;
@@ -56,6 +58,16 @@ impl Composer {
     fn send(&mut self, cx: &mut Context<Self>) {
         let text = self.draft.text().to_owned();
         if text.is_empty() {
+            return;
+        }
+        if !matches!(self.state.read(cx).status(), ConnectionStatus::Connected { .. }) {
+            self.state.update(cx, |state, _| {
+                state.apply_update(
+                    UiUpdate::Error("Not connected to a session yet; message not sent.".to_owned()),
+                    &mut || {},
+                );
+            });
+            cx.notify();
             return;
         }
         self.sink.send_message(&text);
