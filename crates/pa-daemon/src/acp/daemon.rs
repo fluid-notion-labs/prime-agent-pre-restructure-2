@@ -2124,6 +2124,7 @@ async fn steer_running_turn(
                 prefix_messages: None,
                 admission_id: None,
                 rlm_notice_nonce: None,
+                mode: None,
             },
             rest: Map::default(),
         })
@@ -2282,6 +2283,7 @@ async fn prompt_turn(
             prefix_messages: None,
             admission_id: Some(admission_id.to_string()),
             rlm_notice_nonce: None,
+            mode: None,
         },
         rest: Map::default(),
     };

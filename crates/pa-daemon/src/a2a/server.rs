@@ -832,6 +832,7 @@ fn prompt_command(session: &str, text: String, admission_id: String) -> DaemonCo
             prefix_messages: None,
             admission_id: Some(admission_id),
             rlm_notice_nonce: None,
+            mode: None,
         },
         rest: Map::default(),
     }

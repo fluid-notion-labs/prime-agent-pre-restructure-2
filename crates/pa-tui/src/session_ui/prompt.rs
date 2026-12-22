@@ -775,6 +775,7 @@ impl SessionUi {
                     prefix_messages: None,
                     admission_id: None,
                     rlm_notice_nonce: None,
+                    mode: None,
                 },
                 rest: Map::default(),
             };

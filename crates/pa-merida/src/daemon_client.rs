@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use pa_types::daemon::{
     DaemonCommand, DaemonCommandEnvelope, DaemonCommandFrameType, DaemonProtocolInfo,
-    DaemonResponse, StreamingBehavior, DAEMON_PROTOCOL_NAME, DAEMON_PROTOCOL_VERSION,
+    DaemonResponse, PromptMode, StreamingBehavior, DAEMON_PROTOCOL_NAME, DAEMON_PROTOCOL_VERSION,
 };
 use serde_json::{Map, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -383,6 +383,7 @@ impl DaemonClient {
         active_session_id: &str,
         text: &str,
         queue_if_busy: bool,
+        mode: PromptMode,
     ) -> Result<()> {
         let response = self
             .request(DaemonCommand::Prompt {
@@ -402,6 +403,11 @@ impl DaemonClient {
                     prefix_messages: None,
                     admission_id: None,
                     rlm_notice_nonce: None,
+                    // Chat is the default, so its wire stays free of the key.
+                    mode: match mode {
+                        PromptMode::Chat => None,
+                        PromptMode::Idea => Some(PromptMode::Idea),
+                    },
                 },
                 rest: Map::new(),
             })
@@ -621,8 +627,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let socket_path = serve(dir.path(), vec![]).await;
         let (client, _events) = DaemonClient::connect(&socket_path).await.unwrap();
-        client.send_prompt("abc", "hello", true).await.unwrap();
-        let error = client.send_prompt("abc", "reject me", false).await.unwrap_err();
+        client
+            .send_prompt("abc", "hello", true, PromptMode::Chat)
+            .await
+            .unwrap();
+        let error = client
+            .send_prompt("abc", "reject me", false, PromptMode::Chat)
+            .await
+            .unwrap_err();
         assert_eq!(error.to_string(), "Agent is already processing.");
     }
 

@@ -304,6 +304,7 @@ fn empty_prompt_input() -> pa_types::daemon::PromptInput {
         prefix_messages: None,
         admission_id: None,
         rlm_notice_nonce: None,
+        mode: None,
     }
 }
 

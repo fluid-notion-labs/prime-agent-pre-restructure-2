@@ -895,6 +895,7 @@ async fn send_reply(
                 prefix_messages: None,
                 admission_id: None,
                 rlm_notice_nonce: None,
+                mode: None,
             },
             rest: serde_json::Map::default(),
         })
