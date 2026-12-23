@@ -1,0 +1,1 @@
+- Added a 2D spring graph view (force-directed, up to 300 nodes) to the Merida demo screen, driven by the text tree.
