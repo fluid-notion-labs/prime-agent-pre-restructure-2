@@ -1,0 +1,1 @@
+- merida: the demo screen drops its section list and hint line; the top bar is the only way to pick a demo, and esc closes the screen.
