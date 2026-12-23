@@ -23,6 +23,8 @@ pub mod model_chooser_view;
 pub mod project_tree;
 pub mod settings_menu;
 pub mod sidebar;
+pub mod spring_graph;
+pub mod spring_layout;
 pub mod status_bar;
 pub mod task_item;
 pub mod tasks_panel;
