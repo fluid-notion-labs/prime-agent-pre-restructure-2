@@ -27,6 +27,7 @@ pub mod task_item;
 pub mod tasks_panel;
 pub mod transcript;
 pub mod transcript_view;
+pub mod tree_model;
 pub mod view_picker;
 // Seam for the diagram and 3D views; consumers land in later branches.
 #[allow(dead_code)]
