@@ -8,7 +8,7 @@
 //! via the keymap.
 
 use gpui::prelude::*;
-use gpui::{px, size, App, Bounds, Point, WindowBounds, WindowOptions};
+use gpui::{px, size, App, Bounds, Focusable, Point, WindowBounds, WindowOptions};
 use gpui_platform::application;
 use pa_daemon::socket::resolve_daemon_socket_path;
 
@@ -16,6 +16,7 @@ use pa_merida::app_state::AppState;
 use pa_merida::build_info::BuildInfo;
 use pa_merida::devforge;
 use pa_merida::devforge_panel::DevforgePanel;
+use pa_merida::md_view::MdView;
 use pa_merida::merida_app::MeridaApp;
 use pa_merida::paths;
 use pa_merida::project_tree::LocalChronicle;
@@ -44,6 +45,12 @@ fn daemon_socket_arg() -> Option<String> {
     args.get(pos + 1).cloned()
 }
 
+/// Parse `--md <file>` from argv: open the markdown viewer on that file instead of the app.
+fn md_file_arg() -> Option<std::path::PathBuf> {
+    let args: Vec<String> = std::env::args().collect();
+    let pos = args.iter().position(|a| a == "--md")?;
+    args.get(pos + 1).map(std::path::PathBuf::from)
+}
 
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -54,6 +61,21 @@ fn main() {
     let socket_path = resolve_daemon_socket_path(daemon_socket_arg().as_deref());
 
     let app = move |cx: &mut App| {
+        if let Some(path) = md_file_arg() {
+            let view = MdView::from_file(&path).unwrap_or_else(|e| {
+                eprintln!("pa-merida: cannot read {}: {e}", path.display());
+                std::process::exit(1);
+            });
+            cx.open_window(WindowOptions::default(), |window, cx| {
+                let view = cx.new(|_| view);
+                let handle = view.focus_handle(cx);
+                window.focus(&handle, cx);
+                view
+            })
+            .expect("pa-merida: failed to open window");
+            cx.activate(true);
+            return;
+        }
         gpui_kit::init(cx);
         gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, cx);
         let bounds = Bounds {
