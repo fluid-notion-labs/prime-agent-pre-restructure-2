@@ -4,8 +4,8 @@
 
 use gpui::prelude::*;
 use gpui::{
-    div, px, rgb, uniform_list, Context, FocusHandle, Focusable, KeyDownEvent, Keystroke,
-    Render, ScrollStrategy, SharedString, UniformListScrollHandle, Window,
+    div, px, rgb, uniform_list, Context, Keystroke, Render, ScrollStrategy, SharedString,
+    UniformListScrollHandle, Window,
 };
 use gpui::accesskit::Role;
 use serde_json::{json, Value};
@@ -40,18 +40,16 @@ pub fn experimental_key(ks: &Keystroke) -> Option<ExperimentalAction> {
 pub struct TreeView {
     title: SharedString,
     model: TreeModel<JsonProvider>,
-    focus: FocusHandle,
     scroll: UniformListScrollHandle,
 }
 
 impl TreeView {
-    pub fn new(title: &str, value: Value, cx: &mut Context<Self>) -> Self {
+    pub fn new(title: &str, value: Value, _cx: &mut Context<Self>) -> Self {
         let mut model = TreeModel::new(JsonProvider::new(value));
         model.expand(&[]);
         Self {
             title: title.to_owned().into(),
             model,
-            focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
         }
     }
@@ -91,18 +89,6 @@ impl TreeView {
         self.scroll.scroll_to_item(row, ScrollStrategy::Center);
         cx.notify();
         true
-    }
-
-    fn on_key_down(&mut self, ev: &KeyDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
-        if !ev.keystroke.modifiers.modified() && self.press(ev.keystroke.key.as_str(), cx) {
-            cx.stop_propagation();
-        }
-    }
-}
-
-impl Focusable for TreeView {
-    fn focus_handle(&self, _cx: &gpui::App) -> FocusHandle {
-        self.focus.clone()
     }
 }
 
@@ -167,24 +153,11 @@ impl Render for TreeView {
             .id("tree-view")
             .role(Role::Tree)
             .aria_label(self.title.clone())
-            .key_context("TreeView")
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::on_key_down))
             .size_full()
             .flex()
             .flex_col()
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
-            .child(
-                div()
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .text_color(rgb(DIM))
-                    .child(SharedString::from(format!(
-                        "{}  -  up/down/left/right/home/end move, enter open/follow link, ctrl-alt-d or esc closes",
-                        self.title
-                    ))),
-            )
             .child(list)
             .child(
                 div()
@@ -199,17 +172,23 @@ impl Render for TreeView {
     }
 }
 
-/// Demo list: each top-level child is one small dataset. Built on first open.
-pub fn demo_root() -> Value {
+/// 2D section: tree demos, one dataset per child.
+pub fn demo_2d() -> Value {
     let mut root = serde_json::Map::new();
     root.insert("1 sample.json".into(), demo_sample());
     root.insert("2 big-array".into(), demo_big_array());
-    if let Some(git) = demo_git() {
-        root.insert("3 git".into(), git);
-    }
     Value::Object(root)
 }
 
+/// Others section: further demos (git branches/worktrees, if in a repo).
+pub fn demo_others() -> Value {
+    let mut root = serde_json::Map::new();
+    match demo_git() {
+        Some(git) => root.insert("git".into(), git),
+        None => root.insert("git".into(), json!("not in a git repo")),
+    };
+    Value::Object(root)
+}
 fn demo_sample() -> Value {
     serde_json::from_str(include_str!("../fixtures/tree/sample.json")).unwrap_or(Value::Null)
 }
