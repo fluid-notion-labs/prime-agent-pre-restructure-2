@@ -53,7 +53,7 @@ impl TreemapView {
         let tree = cx
             .new(|cx| TreeView::with_provider(title, JsonProvider::with_number_weights(value), cx));
         cx.observe(&tree, |_, _, cx| cx.notify()).detach();
-        let mut view = Self {
+        let view = Self {
             tree,
             zoom: Vec::new(),
             algo: Algo::Squarify,
@@ -132,11 +132,6 @@ impl TreemapView {
             self.relayout(cx);
             self.ensure_selection(cx);
         }
-    }
-
-    /// Plot size the cells were laid out for (pixels).
-    pub fn laid_out(&self) -> (f32, f32) {
-        self.laid_out
     }
 
     fn selected_id(&self, cx: &Context<Self>) -> NodeId {
