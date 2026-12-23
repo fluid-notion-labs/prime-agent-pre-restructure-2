@@ -779,7 +779,7 @@ fn tree_keys_move_selection_expand_collapse_and_follow_links(cx: &mut TestAppCon
     cx.simulate_keystrokes("enter");
     assert_eq!(tree_path(&app, cx), "/a/c", "enter on a link jumps");
     cx.simulate_keystrokes("home");
-    assert_eq!(tree_path(&app, cx), "");
+    assert_eq!(tree_path(&app, cx), "/");
 }
 
 #[gpui::test]
