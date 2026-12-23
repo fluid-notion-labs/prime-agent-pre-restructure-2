@@ -12,6 +12,7 @@ pub mod daemon_client;
 #[cfg(debug_assertions)]
 pub mod dev_relay;
 pub mod demo_bar;
+pub mod demos;
 pub mod demo_screen;
 pub mod devforge;
 pub mod devforge_panel;

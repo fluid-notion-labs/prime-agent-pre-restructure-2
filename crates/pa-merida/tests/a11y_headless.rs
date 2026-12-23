@@ -15,6 +15,7 @@ use pa_merida::composer::Composer;
 use pa_merida::dev_relay::{
     dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
 };
+use pa_merida::demos::DemoId;
 use pa_merida::devforge::dead_seam;
 use pa_merida::devforge_panel::DevforgePanel;
 use pa_merida::merida_app::MeridaApp;
@@ -691,12 +692,12 @@ fn painted_caret_moves_with_the_cursor_and_hides_when_unfocused(cx: &mut TestApp
 }
 
 
-// ---- demo screen (ctrl-alt-d, accordion of tree demos, text-only) ----
+// ---- demo screen (ctrl-alt-d, hosts the demo the bar picked, text-only) ----
 
 fn tree_path(app: &App, cx: &mut VisualTestContext) -> String {
     app.window.read_with(cx, |a, cx| {
         let demo = a.demo().expect("demo").read(cx);
-        demo.active_tree().expect("open tree").read(cx).model().reference().path
+        demo.active_tree(cx).read(cx).model().reference().path
     })
     .unwrap()
 }
@@ -709,7 +710,7 @@ fn load_tree(app: &App, cx: &mut VisualTestContext, value: Value) {
 }
 
 #[gpui::test]
-fn ctrl_alt_d_opens_the_accordion_and_escape_closes_it_keeping_the_draft(cx: &mut TestAppContext) {
+fn ctrl_alt_d_opens_the_demo_and_escape_closes_it_keeping_the_draft(cx: &mut TestAppContext) {
     let (app, cx) = open(cx);
     connect(&app, cx);
     let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
@@ -719,13 +720,8 @@ fn ctrl_alt_d_opens_the_accordion_and_escape_closes_it_keeping_the_draft(cx: &mu
     cx.simulate_input("abc");
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(has(cx, "Group", "demo"), "tree: {:#?}", nodes(cx));
-    assert!(has(cx, "Button", "Tree demos") && has(cx, "Button", "Others"));
-    assert!(has(cx, "Button", "3D - coming later"));
     assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer not rendered in demo mode");
     assert!(has(cx, "TreeItem", "1 sample.json: {13}") || has(cx, "TreeItem", "1 sample.json: {14}") || nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")), "tree: {:#?}", nodes(cx));
-    // esc in the body goes back to the headers, esc again closes
-    cx.simulate_keystrokes("escape");
-    assert!(has(cx, "Group", "demo"));
     cx.simulate_keystrokes("escape");
     assert!(!has(cx, "Group", "demo"));
     cx.simulate_keystrokes("enter");
@@ -735,24 +731,6 @@ fn ctrl_alt_d_opens_the_accordion_and_escape_closes_it_keeping_the_draft(cx: &mu
     assert!(has(cx, "Group", "demo"));
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(!has(cx, "Group", "demo"));
-}
-
-#[gpui::test]
-fn accordion_sections_toggle_one_at_a_time_and_3d_stays_blank(cx: &mut TestAppContext) {
-    let (app, cx) = open(cx);
-    cx.simulate_keystrokes("ctrl-alt-d escape");
-    let section = |cx: &mut VisualTestContext| app.window.read_with(cx, |a, cx| a.demo().unwrap().read(cx).open_section()).unwrap();
-    assert_eq!(section(cx), Some(0), "2D starts open");
-    cx.simulate_keystrokes("enter");
-    assert_eq!(section(cx), None, "enter closes the open section");
-    cx.simulate_keystrokes("down enter");
-    assert_eq!(section(cx), None, "3D is not openable");
-    assert!(!nodes(cx).iter().any(|n| n.role == "TreeItem"), "3D shows nothing");
-    cx.simulate_keystrokes("down space");
-    assert_eq!(section(cx), Some(2), "space opens Others");
-    cx.simulate_keystrokes("escape up up enter");
-    assert_eq!(section(cx), Some(0), "opening 2D closes Others");
-    assert!(nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")));
 }
 
 #[gpui::test]
@@ -795,7 +773,7 @@ fn a_million_element_array_stays_responsive(cx: &mut TestAppContext) {
     assert!(start.elapsed() < std::time::Duration::from_secs(3), "slow: {:?}", start.elapsed());
 }
 
-// ---- spring graph section (2D: spring graph, text tree stays the keyboard surface) ----
+// ---- spring graph demo (2D: spring graph, text tree stays the keyboard surface) ----
 
 fn spring_label(cx: &mut VisualTestContext) -> String {
     nodes(cx)
@@ -806,7 +784,7 @@ fn spring_label(cx: &mut VisualTestContext) -> String {
 }
 
 #[gpui::test]
-fn spring_graph_section_follows_the_text_tree_selection_and_keeps_the_draft(cx: &mut TestAppContext) {
+fn spring_graph_follows_the_text_tree_selection_and_keeps_the_draft(cx: &mut TestAppContext) {
     let (app, cx) = open(cx);
     connect(&app, cx);
     let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
@@ -819,7 +797,8 @@ fn spring_graph_section_follows_the_text_tree_selection_and_keeps_the_draft(cx: 
             a.load_tree("t", serde_json::json!({"a": {"b": 1}, "c": 2}), window, cx)
         })
         .expect("load_tree");
-    cx.simulate_keystrokes("escape down down down enter");
+    click(cx, "Button", "2D");
+    click(cx, "Button", "spring graph");
     assert_eq!(
         spring_label(cx),
         "spring graph: 4 nodes, 3 edges, selected $: {2}"
@@ -829,7 +808,7 @@ fn spring_graph_section_follows_the_text_tree_selection_and_keeps_the_draft(cx: 
     assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected a: {1}");
     cx.simulate_keystrokes("right down");
     assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected b: 1");
-    cx.simulate_keystrokes("escape escape enter");
+    cx.simulate_keystrokes("escape enter");
     assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "draft survived");
 }
 
@@ -840,7 +819,9 @@ fn spring_graph_collapses_a_big_array_to_300_nodes(cx: &mut TestAppContext) {
     app.window
         .update(cx, |a, window, cx| a.load_tree("t", serde_json::json!({"big": big}), window, cx))
         .expect("load_tree");
-    cx.simulate_keystrokes("escape down down down enter down");
+    click(cx, "Button", "2D");
+    click(cx, "Button", "spring graph");
+    cx.simulate_keystrokes("down");
     assert_eq!(
         spring_label(cx),
         "spring graph: 300 nodes, 299 edges, selected big: [1000]"
@@ -857,9 +838,9 @@ fn click(cx: &mut VisualTestContext, role: &str, label: &str) {
     cx.run_until_parked();
 }
 
-fn demo_section(app: &App, cx: &mut VisualTestContext) -> Option<usize> {
+fn open_demo(app: &App, cx: &mut VisualTestContext) -> Option<DemoId> {
     app.window
-        .read_with(cx, |a, cx| a.demo().and_then(|d| d.read(cx).open_section()))
+        .read_with(cx, |a, cx| a.demo().map(|d| d.read(cx).open()))
         .unwrap()
 }
 
@@ -888,7 +869,7 @@ fn clicking_text_opens_the_tree_demos_and_clicking_again_closes_keeping_the_draf
     type_draft(cx, "abc");
     click(cx, "Button", "Text");
     assert!(has(cx, "Group", "demo"));
-    assert_eq!(demo_section(&app, cx), Some(0));
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Text));
     assert!(nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")));
     click(cx, "Button", "Text");
     assert!(!has(cx, "Group", "demo"));
@@ -908,15 +889,15 @@ fn two_d_opens_types_remembers_the_last_one_and_3d_does_nothing(cx: &mut TestApp
         assert!(has(cx, "Button", label), "{label}");
     }
     click(cx, "Button", "spring graph");
-    assert_eq!(demo_section(&app, cx), Some(3));
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Spring));
     click(cx, "Button", "2D");
     assert!(!has(cx, "Group", "demo"), "second click closes");
     click(cx, "Button", "2D");
-    assert_eq!(demo_section(&app, cx), Some(3), "last 2D type remembered");
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Spring), "last 2D type remembered");
     click(cx, "Button", "others");
-    assert_eq!(demo_section(&app, cx), Some(2));
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Others));
     click(cx, "Button", "Text");
-    assert_eq!(demo_section(&app, cx), Some(0), "one section open at a time");
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Text), "one demo open at a time");
     assert!(!has(cx, "Button", "spring graph"), "types hide when 2D is not active");
 }
 
@@ -926,7 +907,7 @@ fn the_bar_is_reachable_by_keyboard(cx: &mut TestAppContext) {
     connect(&app, cx);
     type_draft(cx, "abc");
     cx.simulate_keystrokes("ctrl-alt-b right enter");
-    assert_eq!(demo_section(&app, cx), Some(0), "2D opens its remembered type (tree)");
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Tree), "2D opens its remembered type (tree)");
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(!has(cx, "Group", "demo"));
     cx.simulate_keystrokes("ctrl-alt-b tab tab tab enter");
