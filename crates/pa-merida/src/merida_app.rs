@@ -158,8 +158,10 @@ impl Render for MeridaApp {
                         cx.stop_propagation();
                     }
                     Some(ExperimentalAction::FocusDemoBar) => {
-                        let first = this.demo_bar.focus_handle(cx);
-                        window.focus(&first, cx);
+                        if this.demo_open {
+                            let first = this.demo_bar.focus_handle(cx);
+                            window.focus(&first, cx);
+                        }
                         cx.stop_propagation();
                     }
                     None => {}
@@ -167,7 +169,7 @@ impl Render for MeridaApp {
             }))
             .flex()
             .flex_col()
-            .child(self.demo_bar.clone())
+            .when(self.demo_open, |d| d.child(self.demo_bar.clone()))
             .child(div().flex_1().min_h_0().child(body))
     }
 }
