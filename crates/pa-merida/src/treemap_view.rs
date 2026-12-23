@@ -5,20 +5,22 @@
 
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{div, px, relative, rgb, ClickEvent, Context, Entity, Render, SharedString, Window};
+use std::cell::Cell as Shared;
+use std::rc::Rc;
+
+use gpui::{canvas, div, px, rgb, ClickEvent, Context, Entity, Render, SharedString, Window};
 use serde_json::{Map, Value};
 
 use crate::tree_model::{subtree_weight, DataProvider, JsonProvider, NodeId};
 use crate::tree_view::TreeView;
 use crate::treemap::{layout_nested, neighbor, Algo, Cell, Dir, Options, Rect};
 
-/// Logical layout size; cells are drawn as fractions of the real area.
-const LAYOUT_W: f64 = 1000.0;
-const LAYOUT_H: f64 = 600.0;
+/// Plot sizes below this (pixels) are not laid out; the view shows no cells.
+const MIN_SIDE: f32 = 40.0;
 /// Most cells drawn; the rest fold into a `+N` cell.
 pub const CELL_CAP: usize = 200;
-/// Cells smaller than this (logical units squared, 0.05% of the area) fold too.
-const MIN_AREA: f64 = 300.0;
+/// Cells smaller than this (square pixels) fold into the `+N` cell.
+const MIN_AREA: f64 = 600.0;
 const DAMPEN: f64 = 0.5;
 /// Most directory entries the demo dataset reads in total.
 const ENTRY_BUDGET: usize = 3000;
@@ -39,6 +41,10 @@ pub struct TreemapView {
     algo: Algo,
     dampened: bool,
     cells: Vec<Cell<NodeId>>,
+    /// Plot size in pixels, written by the plot's prepaint, read by render.
+    measured: Rc<Shared<(f32, f32)>>,
+    /// Size the current `cells` were laid out for.
+    laid_out: (f32, f32),
 }
 
 impl TreemapView {
@@ -53,9 +59,9 @@ impl TreemapView {
             algo: Algo::Squarify,
             dampened: false,
             cells: Vec::new(),
+            measured: Rc::new(Shared::new((0.0, 0.0))),
+            laid_out: (0.0, 0.0),
         };
-        view.relayout(cx);
-        view.ensure_selection(cx);
         view
     }
 
@@ -65,6 +71,22 @@ impl TreemapView {
 
     pub fn cells(&self) -> &[Cell<NodeId>] {
         &self.cells
+    }
+
+    /// Plot size the cells were laid out for, and the bottom-right extent of the cells.
+    pub fn state(&self) -> ((f32, f32), (f32, f32)) {
+        let extent = self.cells.iter().fold((0.0f32, 0.0f32), |(x, y), c| {
+            (
+                x.max((c.rect.x + c.rect.w) as f32),
+                y.max((c.rect.y + c.rect.h) as f32),
+            )
+        });
+        (self.laid_out, extent)
+    }
+
+    /// Plot size the cells were laid out for (pixels).
+    pub fn laid_out(&self) -> (f32, f32) {
+        self.laid_out
     }
 
     pub fn algo(&self) -> Algo {
@@ -94,12 +116,27 @@ impl TreemapView {
                 .map(|child| (child, subtree_weight(provider, child)))
                 .collect()
         };
-        self.cells = layout_nested(
-            Rect::new(0.0, 0.0, LAYOUT_W, LAYOUT_H),
-            focus,
-            &mut kids,
-            &options,
-        );
+        let (w, h) = self.measured.get();
+        self.laid_out = (w, h);
+        self.cells = if w < MIN_SIDE || h < MIN_SIDE {
+            Vec::new()
+        } else {
+            let area = Rect::new(0.0, 0.0, f64::from(w), f64::from(h));
+            layout_nested(area, focus, &mut kids, &options)
+        };
+    }
+
+    /// Relayout when the measured plot size differs from the laid-out one.
+    fn follow_size(&mut self, cx: &mut Context<Self>) {
+        if self.measured.get() != self.laid_out {
+            self.relayout(cx);
+            self.ensure_selection(cx);
+        }
+    }
+
+    /// Plot size the cells were laid out for (pixels).
+    pub fn laid_out(&self) -> (f32, f32) {
+        self.laid_out
     }
 
     fn selected_id(&self, cx: &Context<Self>) -> NodeId {
@@ -230,6 +267,7 @@ pub fn short_size(n: u64) -> String {
 
 impl Render for TreemapView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_size(cx);
         let selected = self.selected(cx);
         let total: u64 = self
             .cells
@@ -248,12 +286,27 @@ impl Render for TreemapView {
             self.cells.len()
         )
         .into();
+        let measured = self.measured.clone();
+        let probe = canvas(
+            move |bounds, window, _| {
+                let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                if measured.replace(size) != size {
+                    window.refresh();
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_full();
         let mut plot = div()
             .id("treemap-plot")
             .relative()
             .flex_1()
             .min_h_0()
-            .m(px(4.0));
+            .min_w_0()
+            .overflow_hidden()
+            .m(px(4.0))
+            .child(probe);
         for (i, cell) in self.cells.iter().enumerate() {
             let share = if total > 0 {
                 cell.weight as f64 * 100.0 / total as f64
@@ -309,10 +362,11 @@ impl Render for TreemapView {
                     .aria_label(SharedString::from(aria_label))
                     .aria_selected(on)
                     .absolute()
-                    .left(relative((r.x / LAYOUT_W) as f32))
-                    .top(relative((r.y / LAYOUT_H) as f32))
-                    .w(relative((r.w / LAYOUT_W) as f32))
-                    .h(relative((r.h / LAYOUT_H) as f32))
+                    .left(px(r.x as f32))
+                    .top(px(r.y as f32))
+                    .w(px(r.w as f32))
+                    .h(px(r.h as f32))
+                    .overflow_hidden()
                     .p(px(1.0))
                     .when(cell.key.is_some(), |d| {
                         d.cursor_pointer().on_click(cx.listener(
@@ -327,6 +381,8 @@ impl Render for TreemapView {
         div()
             .id("treemap-view")
             .size_full()
+            .min_w_0()
+            .overflow_hidden()
             .flex()
             .flex_row()
             .bg(rgb(BG))
@@ -337,6 +393,8 @@ impl Render for TreemapView {
                     .role(Role::Group)
                     .aria_label(aria)
                     .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
                     .h_full()
                     .flex()
                     .flex_col()

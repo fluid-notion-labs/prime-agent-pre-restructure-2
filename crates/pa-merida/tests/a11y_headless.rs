@@ -1004,3 +1004,30 @@ fn clicking_a_treemap_cell_selects_its_tree_item_and_a_second_click_drills_in(cx
     cx.run_until_parked();
     assert!(treemap_group(cx).starts_with("treemap /src: "), "{}", treemap_group(cx));
 }
+
+#[gpui::test]
+fn the_treemap_lays_out_into_the_real_plot_and_relayouts_on_resize(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    assert!(!has(cx, "Button", "2D"), "the bar is hidden at start");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    click(cx, "Button", "2D");
+    click(cx, "Button", "treemap");
+    assert_eq!(open_demo(&app, cx), Some(DemoId::Treemap), "treemap is a registry entry under 2D");
+    let view = |app: &App, cx: &mut VisualTestContext| {
+        app.window
+            .read_with(cx, |a, cx| {
+                let demo = a.demo().expect("demo").read(cx);
+                demo.treemap().expect("treemap").read(cx).state()
+            })
+            .unwrap()
+    };
+    for (w, h) in [(640.0, 480.0), (500.0, 700.0), (1400.0, 500.0)] {
+        cx.simulate_resize(gpui::size(gpui::px(w), gpui::px(h)));
+        cx.run_until_parked();
+        nodes(cx);
+        let (plot, extent) = view(&app, cx);
+        assert!(plot.0 > 40.0 && plot.0 <= w && plot.1 <= h, "plot {plot:?} in {w}x{h}");
+        assert!(extent.0 <= plot.0 + 0.01 && extent.1 <= plot.1 + 0.01, "cells {extent:?} exceed plot {plot:?}");
+        assert!(extent.0 > plot.0 - 1.0 && extent.1 > plot.1 - 1.0, "cells {extent:?} do not fill plot {plot:?}");
+    }
+}

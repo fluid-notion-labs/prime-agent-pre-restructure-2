@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::demos::{DemoId, DemoView, TreeFile};
 use crate::tree_view::TreeView;
+use crate::treemap_view::TreemapView;
 
 const BG: u32 = 0x10_10_14;
 const TEXT: u32 = 0xd8_d8_df;
@@ -39,6 +40,13 @@ impl DemoScreen {
 
     pub fn open(&self) -> DemoId {
         self.open
+    }
+
+    pub fn treemap(&self) -> Option<&Entity<TreemapView>> {
+        self.built.iter().find_map(|(_, view)| match view {
+            DemoView::Treemap(treemap) => Some(treemap),
+            _ => None,
+        })
     }
 
     /// Tree of the open demo.
