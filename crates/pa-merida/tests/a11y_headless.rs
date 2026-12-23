@@ -657,6 +657,22 @@ fn typing_does_not_hide_the_mouse_pointer(cx: &mut TestAppContext) {
     assert_eq!(mode, gpui::CursorHideMode::Never);
 }
 
+/// The empty focused field paints a 1px bar caret.
+#[gpui::test]
+fn empty_field_caret_bar_is_one_px_wide(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    cx.run_until_parked();
+    let widths: Vec<f32> = cx.update(|window, _| {
+        window
+            .painted_quads()
+            .iter()
+            .filter(|quad| quad.background == gpui::rgb(0xd8_d8_df).into())
+            .map(|quad| quad.bounds.size.width.0 / window.scale_factor())
+            .collect()
+    });
+    assert_eq!(widths, vec![1.0], "one caret bar, 1 logical px wide");
+}
+
 /// What is actually painted: the block caret quad follows the draft cursor.
 #[gpui::test]
 fn painted_caret_moves_with_the_cursor_and_hides_when_unfocused(cx: &mut TestAppContext) {

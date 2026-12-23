@@ -23,6 +23,8 @@ const TEXT: u32 = 0xd8_d8_df;
 const PLACEHOLDER: u32 = 0x6a_6a_75;
 const CARET_BG: u32 = 0xd8_d8_df;
 const CARET_FG: u32 = 0x10_10_14;
+/// Width in px of the bar caret in an empty, focused field (was 2.0).
+pub(crate) const CARET_BAR_WIDTH: f32 = 1.0;
 const SEL_BG: u32 = 0x2a_4a_6a;
 const FOCUS_RING: u32 = 0x3a_6a_a0;
 
@@ -512,7 +514,7 @@ impl Render for Composer {
                             .items_center()
                             .child(
                                 div()
-                                    .w(px(2.0))
+                                    .w(px(CARET_BAR_WIDTH))
                                     .h(px(16.0))
                                     .rounded(px(1.0))
                                     .bg(rgb(CARET_BG)),
