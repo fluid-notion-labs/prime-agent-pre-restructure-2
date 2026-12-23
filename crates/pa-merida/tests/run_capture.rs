@@ -134,6 +134,21 @@ impl Capture {
             .unwrap_or_default()
     }
 
+    /// Whether the current accessibility tree contains `needle`.
+    fn a11y_has(&mut self, needle: &str) -> bool {
+        self.cx
+            .update_window(self.handle(), |_, window, _| {
+                window.force_a11y_active();
+                window.refresh();
+            })
+            .expect("refresh");
+        self.cx.run_until_parked();
+        self.cx
+            .update_window(self.handle(), |_, window, _| window.debug_a11y_tree_json())
+            .expect("a11y")
+            .is_some_and(|json| json.contains(needle))
+    }
+
     fn step(&mut self, name: &str, keys: &str, expected: &str, ok: bool, note: &str) {
         self.cx
             .update_window(self.handle(), |_, window, _| {
@@ -202,6 +217,65 @@ fn caret_and_tasklist_scenario() {
     run.keys("escape");
     let back = run.mode() == AppMode::Chat;
     run.step("Escape", "escape", "back to Chat, composer text kept", back, "");
+
+    let dir = run.writer.dir().display().to_string();
+    eprintln!("run written to {dir}");
+    let failed: Vec<_> = run.writer.run().steps.iter()
+        .filter(|s| s.result == StepResult::Fail).map(|s| s.name.clone()).collect();
+    assert!(failed.is_empty(), "failed steps: {failed:?}");
+}
+
+
+#[test]
+fn demo_screens_scenario() {
+    let Some(mut run) = Capture::open("demo-screens") else {
+        eprintln!("SKIPPED: no GPU adapter (current_headless_renderer() is None)");
+        return;
+    };
+
+    run.keys("ctrl-alt-d");
+    let opened = run.a11y_has("1 sample.json");
+    run.step("Open demo", "ctrl-alt-d", "demo screen with header and styled text tree", opened, "");
+
+    run.keys("home left right down right down down down down down right");
+    let project = run.a11y_has("owner");
+    run.step(
+        "Expand project",
+        "home left right down right down x5 right",
+        "the project subtree is visible",
+        project,
+        "kind glyphs, guides and count badges on the rows",
+    );
+
+    run.keys("home left right down right down down down down down down right down");
+    let links = run.a11y_has("to_owner");
+    run.step(
+        "Link rows",
+        "home left right down right down x6 right down",
+        "link rows with their chips are visible",
+        links,
+        "clicking such a row follows the link",
+    );
+
+    run.keys("ctrl-alt-b right enter ctrl-alt-b right right right right enter");
+    let spring = run.a11y_has("spring graph:");
+    run.step(
+        "Spring graph",
+        "ctrl-alt-b right enter (open 2D) then ctrl-alt-b right x4 enter",
+        "the spring graph demo is open with the tree panel beside it",
+        spring,
+        "",
+    );
+
+    run.keys("ctrl-alt-b right right right right right enter");
+    let treemap = run.a11y_has("treemap");
+    run.step(
+        "Treemap",
+        "ctrl-alt-b right x5 enter",
+        "the treemap demo is open over the working-dir sizes",
+        treemap,
+        "",
+    );
 
     let dir = run.writer.dir().display().to_string();
     eprintln!("run written to {dir}");
