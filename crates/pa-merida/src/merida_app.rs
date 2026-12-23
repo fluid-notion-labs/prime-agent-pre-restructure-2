@@ -1,7 +1,7 @@
 //! Root view: switches between the chat layout and the full-screen tasklist.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, Entity, Focusable, Render, Window};
+use gpui::{div, px, rgb, Entity, Focusable, KeyDownEvent, Render, Window};
 
 use crate::app_state::{AppMode, AppState, MessageSink};
 use crate::composer::Composer;
@@ -12,6 +12,7 @@ use crate::status_bar::StatusBar;
 use crate::tasks_panel::TasksPanel;
 use crate::transcript_view::TranscriptView;
 use crate::model_chooser_view::ModelChooserView;
+use crate::tree_view::{demo_root, experimental_key, ExperimentalAction, TreeView};
 use crate::view_picker::ViewPicker;
 
 /// Palette: the root surface behind all regions.
@@ -33,6 +34,10 @@ pub struct MeridaApp {
     tasks_panel: Entity<TasksPanel>,
     view_picker: Entity<ViewPicker>,
     model_chooser: Entity<ModelChooserView>,
+    /// Loaded by `--tree <file>` or built on first ctrl-alt-d (demo list).
+    tree: Option<Entity<TreeView>>,
+    /// Focus rule: while true the tree view owns focus and the composer is not rendered.
+    tree_open: bool,
 }
 
 impl Render for MeridaApp {
@@ -40,7 +45,9 @@ impl Render for MeridaApp {
         let mode = self.state.read(cx).mode();
         let loading_hint = self.state.read(cx).loading_hint();
 
-        match mode {
+        let body = match (self.tree_open, self.tree.clone()) {
+            (true, Some(tree)) => div().size_full().child(tree),
+            _ => match mode {
             AppMode::Chat | AppMode::ViewPicker | AppMode::ModelChooser => {
                 let picker_open = mode == AppMode::ViewPicker;
                 let chooser_open = mode == AppMode::ModelChooser;
@@ -133,11 +140,68 @@ impl Render for MeridaApp {
                             .child(self.composer.clone()),
                     )
             }
-        }
+            },
+        };
+        div()
+            .size_full()
+            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if let Some(ExperimentalAction::ToggleTree) = experimental_key(&ev.keystroke) {
+                    this.toggle_tree(window, cx);
+                    cx.stop_propagation();
+                } else if this.tree_open
+                    && ev.keystroke.key == "escape"
+                    && !ev.keystroke.modifiers.modified()
+                {
+                    this.set_tree_open(false, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(body)
     }
 }
 
 impl MeridaApp {
+    /// Load `value` as the tree view (ctrl-alt-d toggles it) and optionally open it now.
+    pub fn load_tree(
+        &mut self,
+        title: &str,
+        value: serde_json::Value,
+        open: bool,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.tree = Some(cx.new(|cx| TreeView::new(title, value, cx)));
+        self.set_tree_open(open, window, cx);
+    }
+
+    /// The tree view, once loaded.
+    pub fn tree(&self) -> Option<&Entity<TreeView>> {
+        self.tree.as_ref()
+    }
+
+    pub fn tree_open(&self) -> bool {
+        self.tree_open
+    }
+
+    fn toggle_tree(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        if self.tree.is_none() {
+            self.tree = Some(cx.new(|cx| TreeView::new("demo list", demo_root(), cx)));
+        }
+        let open = !self.tree_open;
+        self.set_tree_open(open, window, cx);
+    }
+
+    /// The only place focus moves for the tree: mode decides the owner.
+    fn set_tree_open(&mut self, open: bool, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        self.tree_open = open && self.tree.is_some();
+        let target = match (&self.tree, self.tree_open) {
+            (Some(tree), true) => tree.focus_handle(cx),
+            _ => self.composer.focus_handle(cx),
+        };
+        window.focus(&target, cx);
+        cx.notify();
+    }
+
     /// Build the regions around the shared `state`, sending composer input
     /// through `sink`, and focus the composer.
     pub fn new(
@@ -172,6 +236,8 @@ impl MeridaApp {
             tasks_panel,
             view_picker,
             model_chooser,
+            tree: None,
+            tree_open: false,
         }
     }
 }

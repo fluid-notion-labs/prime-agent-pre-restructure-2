@@ -52,6 +52,21 @@ fn md_file_arg() -> Option<std::path::PathBuf> {
     args.get(pos + 1).map(std::path::PathBuf::from)
 }
 
+/// `--tree <file.json>` (or env `PA_MERIDA_TREE`): load a JSON file into the tree view.
+fn tree_arg() -> Option<(String, serde_json::Value)> {
+    let args: Vec<String> = std::env::args().collect();
+    let path = args
+        .iter()
+        .position(|a| a == "--tree")
+        .and_then(|i| args.get(i + 1).cloned())
+        .or_else(|| std::env::var("PA_MERIDA_TREE").ok())?;
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| { eprintln!("pa-merida: cannot read {path}: {e}"); std::process::exit(1) });
+    let value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| { eprintln!("pa-merida: {path} is not JSON: {e}"); std::process::exit(1) });
+    Some((path, value))
+}
+
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -137,8 +152,14 @@ fn main() {
                         SidebarView::new(&store, cx).expect("building the project sidebar")
                     });
 
+                    let tree = tree_arg();
                     cx.new(|cx| {
-                        MeridaApp::new(state, devforge, sidebar, Box::new(sink), window, cx)
+                        let mut app =
+                            MeridaApp::new(state, devforge, sidebar, Box::new(sink), window, cx);
+                        if let Some((path, value)) = tree {
+                            app.load_tree(&path, value, true, window, cx);
+                        }
+                        app
                     })
                 },
             )

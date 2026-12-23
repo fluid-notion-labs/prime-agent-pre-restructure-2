@@ -166,6 +166,27 @@ impl<P: DataProvider> TreeModel<P> {
         total
     }
 
+    /// Row number of the node at `path` in the flattened view (it must be visible).
+    pub fn row_index(&self, path: &[usize]) -> usize {
+        let mut row = 0;
+        let mut n = self.provider.root();
+        let mut open = self.open_root.as_ref();
+        for &i in path {
+            row += 1 + i;
+            if let Some(o) = open {
+                for (&j, k) in o.kids.range(..i) {
+                    if let Some(&c) = self.provider.children(n, j..j + 1).first() {
+                        row += self.visible_below(k, c);
+                    }
+                }
+            }
+            let Some(&c) = self.provider.children(n, i..i + 1).first() else { break };
+            n = c;
+            open = open.and_then(|o| o.kids.get(&i));
+        }
+        row
+    }
+
     /// Visible row count. Cost is the size of the expanded set, not the data.
     pub fn row_count(&self) -> usize {
         1 + self.open_root.as_ref().map_or(0, |o| self.visible_below(o, self.provider.root()))

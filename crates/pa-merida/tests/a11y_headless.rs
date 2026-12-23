@@ -705,3 +705,85 @@ fn painted_caret_moves_with_the_cursor_and_hides_when_unfocused(cx: &mut TestApp
     cx.simulate_keystrokes("ctrl-,");
     assert!(caret_xs(cx).is_empty(), "no caret while the menu holds focus");
 }
+
+
+// ---- tree view (ctrl-alt-d demo list, text-only) ----
+
+fn tree_path(app: &App, cx: &mut VisualTestContext) -> String {
+    app.window.read_with(cx, |a, cx| {
+        a.tree().expect("tree loaded").read(cx).model().reference().path
+    })
+}
+
+fn load_tree(app: &App, cx: &mut VisualTestContext, value: Value) {
+    app.window
+        .update(cx, |a, window, cx| a.load_tree("test tree", value, true, window, cx))
+        .expect("load_tree");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn ctrl_alt_d_opens_the_demo_list_and_escape_closes_it_keeping_the_draft(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&composer, RelayActionKind::Click), app);
+    });
+    cx.simulate_input("abc");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(has(cx, "Tree", "demo list"), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "TreeItem", "$: {3}") || has(cx, "TreeItem", "$: {2}"), "tree: {:#?}", nodes(cx));
+    assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer must not be rendered in tree mode");
+    // typed keys go to the tree, not the draft
+    cx.simulate_keystrokes("down enter");
+    cx.simulate_keystrokes("escape");
+    assert!(!has(cx, "Tree", "demo list"));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()]);
+    // ctrl-alt-d again closes
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(has(cx, "Tree", "demo list"));
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(!has(cx, "Tree", "demo list"));
+}
+
+#[gpui::test]
+fn tree_keys_move_selection_expand_collapse_and_follow_links(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    load_tree(&app, cx, serde_json::json!({"a": {"b": 1, "c": [2, 3]}, "d": "x", "l": "#/a/c"}));
+    assert!(has(cx, "TreeItem", "a: {2}"), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "TreeItem", "d: \"x\""));
+    assert!(!has(cx, "TreeItem", "b: 1"), "a is collapsed");
+    cx.simulate_keystrokes("down");
+    assert_eq!(tree_path(&app, cx), "/a");
+    cx.simulate_keystrokes("right");
+    assert!(has(cx, "TreeItem", "b: 1"), "right expands");
+    cx.simulate_keystrokes("down down");
+    assert_eq!(tree_path(&app, cx), "/a/c");
+    cx.simulate_keystrokes("up up");
+    assert_eq!(tree_path(&app, cx), "/a");
+    cx.simulate_keystrokes("enter");
+    assert!(!has(cx, "TreeItem", "b: 1"), "enter collapses an open node");
+    cx.simulate_keystrokes("enter");
+    assert!(has(cx, "TreeItem", "b: 1"), "enter expands");
+    cx.simulate_keystrokes("end");
+    assert_eq!(tree_path(&app, cx), "/l");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(tree_path(&app, cx), "/a/c", "enter on a link jumps");
+    cx.simulate_keystrokes("home");
+    assert_eq!(tree_path(&app, cx), "");
+}
+
+#[gpui::test]
+fn a_million_element_array_stays_responsive(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    let big: Vec<u32> = (0..1_000_000).collect();
+    load_tree(&app, cx, serde_json::json!({"big": big}));
+    let start = std::time::Instant::now();
+    cx.simulate_keystrokes("down right end");
+    assert_eq!(tree_path(&app, cx), "/big/999999");
+    let drawn = nodes(cx).iter().filter(|n| n.role == "TreeItem").count();
+    assert!(drawn > 0 && drawn < 200, "drawn rows: {drawn}");
+    assert!(start.elapsed() < std::time::Duration::from_secs(3), "slow: {:?}", start.elapsed());
+}
