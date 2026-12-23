@@ -16,6 +16,8 @@ pub mod devforge_panel;
 pub mod editing;
 pub mod keymap;
 pub mod merida_app;
+pub mod model_chooser;
+pub mod model_chooser_view;
 pub mod project_tree;
 pub mod settings_menu;
 pub mod sidebar;

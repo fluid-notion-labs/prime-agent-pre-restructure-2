@@ -7,6 +7,7 @@
 
 use crate::build_info::BuildInfo;
 use crate::current_model::CurrentModel;
+use crate::model_chooser::{ChooserState, ModelEntry};
 use crate::task_item::TaskItem;
 use gpui::ScrollHandle;
 
@@ -43,6 +44,8 @@ pub enum AppMode {
     Tasklist,
     /// View-filter picker overlay (ctrl-p).
     ViewPicker,
+    /// Provider and model chooser overlay (alt-m).
+    ModelChooser,
 }
 
 /// One entry in the view-filter picker.
@@ -191,6 +194,7 @@ impl EarlyQueue {
         match self.queued {
             Some(AppMode::Tasklist) => Some("loading, tasklist queued"),
             Some(AppMode::ViewPicker) => Some("loading, view picker queued"),
+            Some(AppMode::ModelChooser) => Some("loading, model chooser queued"),
             Some(AppMode::Chat) | None => None,
         }
     }
@@ -199,6 +203,15 @@ impl EarlyQueue {
 /// Sink for outgoing messages — the seam the composer sends through.
 pub trait MessageSink {
     fn send_message(&mut self, text: &str);
+
+    /// Ask the daemon for the models it can use now; the answer arrives as
+    /// [`UiUpdate::Models`]. Sinks with no daemon behind them ignore it.
+    fn request_models(&mut self) {}
+
+    /// Switch the session to `provider`/`model_id`; success arrives as
+    /// [`UiUpdate::Model`], a refusal as [`UiUpdate::Error`]. Sinks with no
+    /// daemon behind them ignore it.
+    fn select_model(&mut self, _provider: &str, _model_id: &str) {}
 }
 
 /// Stand-in sink until the daemon client wires the real transport.
@@ -227,6 +240,7 @@ pub struct AppState {
     picker_selected: usize,
     /// The session's model, once the daemon has reported it.
     model: Option<CurrentModel>,
+    chooser: ChooserState,
     /// Last send error from the wiring task; shown in the status bar.
     send_error: Option<String>,
     /// Whether the agent is currently processing a turn (waiting for response).
@@ -252,6 +266,7 @@ impl AppState {
             picker_query: String::new(),
             picker_selected: 0,
             model: None,
+            chooser: ChooserState::default(),
             send_error: None,
             busy: false,
             transcript_scroll: ScrollHandle::default(),
@@ -342,6 +357,9 @@ impl AppState {
     pub fn set_ready(&mut self) -> bool {
         self.ui_ready = true;
         if let Some(mode) = self.early_queue.drain() {
+            if mode == AppMode::ModelChooser {
+                self.chooser.open();
+            }
             self.mode = mode;
             true
         } else {
@@ -360,8 +378,9 @@ impl AppState {
         self.mode = match self.mode {
             AppMode::Chat => AppMode::Tasklist,
             AppMode::Tasklist => AppMode::Chat,
-            // ViewPicker is closed by toggle_view_picker, not toggle_tasklist.
+            // Overlays are closed by their own toggles, not toggle_tasklist.
             AppMode::ViewPicker => AppMode::ViewPicker,
+            AppMode::ModelChooser => AppMode::ModelChooser,
         };
         true
     }
@@ -478,8 +497,41 @@ impl AppState {
                 self.mode = AppMode::ViewPicker;
                 true
             }
-            AppMode::Tasklist => false,
+            AppMode::Tasklist | AppMode::ModelChooser => false,
         }
+    }
+
+    /// Toggle the model chooser overlay. Only opens from Chat mode; before
+    /// the UI is ready the press is queued. Opening starts at the provider
+    /// list. Returns `true` when the mode actually changed.
+    pub fn toggle_model_chooser(&mut self) -> bool {
+        match self.mode {
+            AppMode::ModelChooser => {
+                self.mode = AppMode::Chat;
+                true
+            }
+            AppMode::Chat => {
+                if !self.ui_ready {
+                    self.early_queue.enqueue(AppMode::ModelChooser);
+                    return false;
+                }
+                self.chooser.open();
+                self.mode = AppMode::ModelChooser;
+                true
+            }
+            AppMode::Tasklist | AppMode::ViewPicker => false,
+        }
+    }
+
+    /// The model chooser's state.
+    #[must_use]
+    pub fn chooser(&self) -> &ChooserState {
+        &self.chooser
+    }
+
+    /// Mutable chooser state, for the composer's key routing.
+    pub fn chooser_mut(&mut self) -> &mut ChooserState {
+        &mut self.chooser
     }
 
     // ── update dispatch ───────────────────────────────────────────────────
@@ -506,6 +558,10 @@ impl AppState {
             }
             UiUpdate::Error(msg) => {
                 self.send_error = Some(msg);
+                notify();
+            }
+            UiUpdate::Models(models) => {
+                self.chooser.set_models(models);
                 notify();
             }
             UiUpdate::Model(model) => {
@@ -561,6 +617,8 @@ pub enum UiUpdate {
     Busy(bool),
     /// The session's model changed or was first reported (`get_state`).
     Model(CurrentModel),
+    /// The daemon's available models (`get_available_models`).
+    Models(Vec<ModelEntry>),
 }
 
 #[cfg(test)]
@@ -618,6 +676,34 @@ mod tests {
         state.apply_update(UiUpdate::Model(model.clone()), &mut || notified = true);
         assert!(notified);
         assert_eq!(state.model(), Some(&model));
+    }
+
+    #[test]
+    fn model_chooser_opens_from_chat_once_ready_and_closes_again() {
+        let mut state = AppState::new("s");
+        assert!(!state.toggle_model_chooser(), "queued while loading");
+        assert_eq!(state.loading_hint(), Some("loading, model chooser queued"));
+        let mut notified = false;
+        state.apply_update(UiUpdate::Ready, &mut || notified = true);
+        assert!(notified);
+        assert_eq!(state.mode(), AppMode::ModelChooser, "queued open applied");
+        assert!(state.toggle_model_chooser());
+        assert_eq!(state.mode(), AppMode::Chat);
+        assert!(state.toggle_model_chooser());
+        assert_eq!(state.mode(), AppMode::ModelChooser);
+    }
+
+    #[test]
+    fn model_chooser_does_not_open_over_other_overlays() {
+        let mut state = AppState::new("s");
+        state.apply_update(UiUpdate::Ready, &mut || {});
+        state.toggle_view_picker();
+        assert!(!state.toggle_model_chooser());
+        assert_eq!(state.mode(), AppMode::ViewPicker);
+        state.exit_mode();
+        state.toggle_tasklist();
+        assert!(!state.toggle_model_chooser());
+        assert_eq!(state.mode(), AppMode::Tasklist);
     }
 
     #[test]

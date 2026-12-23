@@ -50,6 +50,8 @@ pub enum Action {
     Send,
     /// Open or close the settings menu.
     ToggleSettings,
+    /// Open or close the provider and model chooser.
+    ToggleModelChooser,
 }
 
 /// The full binding table.  Every inner-circle key MUST appear before any
@@ -69,6 +71,13 @@ pub const BINDINGS: &[Binding] = &[
         alt: false,
         key: "p",
         action: Action::TogglePalette,
+        tier: KeyTier::InnerCircle,
+    },
+    Binding {
+        ctrl: false,
+        alt: true,
+        key: "m",
+        action: Action::ToggleModelChooser,
         tier: KeyTier::InnerCircle,
     },
     // ── other ─────────────────────────────────────────────────────────────
@@ -143,6 +152,13 @@ mod tests {
     fn ctrl_t_is_inner_circle() {
         let b = lookup(true, false, "t").expect("ctrl-t must be bound");
         assert_eq!(b.action, Action::ToggleTasklist);
+        assert_eq!(b.tier, KeyTier::InnerCircle);
+    }
+
+    #[test]
+    fn alt_m_opens_the_model_chooser_from_the_first_frame() {
+        let b = lookup(false, true, "m").expect("alt-m must be bound");
+        assert_eq!(b.action, Action::ToggleModelChooser);
         assert_eq!(b.tier, KeyTier::InnerCircle);
     }
 

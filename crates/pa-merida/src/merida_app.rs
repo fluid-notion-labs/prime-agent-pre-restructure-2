@@ -11,6 +11,7 @@ use crate::sidebar::SidebarView;
 use crate::status_bar::StatusBar;
 use crate::tasks_panel::TasksPanel;
 use crate::transcript_view::TranscriptView;
+use crate::model_chooser_view::ModelChooserView;
 use crate::view_picker::ViewPicker;
 
 /// Palette: the root surface behind all regions.
@@ -31,6 +32,7 @@ pub struct MeridaApp {
     settings: Entity<SettingsMenu>,
     tasks_panel: Entity<TasksPanel>,
     view_picker: Entity<ViewPicker>,
+    model_chooser: Entity<ModelChooserView>,
 }
 
 impl Render for MeridaApp {
@@ -39,8 +41,9 @@ impl Render for MeridaApp {
         let loading_hint = self.state.read(cx).loading_hint();
 
         match mode {
-            AppMode::Chat | AppMode::ViewPicker => {
+            AppMode::Chat | AppMode::ViewPicker | AppMode::ModelChooser => {
                 let picker_open = mode == AppMode::ViewPicker;
+                let chooser_open = mode == AppMode::ModelChooser;
                 let mut right_col = div()
                     .relative()
                     .flex()
@@ -72,6 +75,9 @@ impl Render for MeridaApp {
                 // View-picker overlay: floats on top when ctrl-p is active.
                 if picker_open {
                     right_col = right_col.child(self.view_picker.clone());
+                }
+                if chooser_open {
+                    right_col = right_col.child(self.model_chooser.clone());
                 }
 
                 div()
@@ -151,6 +157,7 @@ impl MeridaApp {
         settings.update(cx, |s, _| s.set_return_focus(composer_focus));
         let tasks_panel = cx.new(|_| TasksPanel::new());
         let view_picker = cx.new(|_| ViewPicker::new(state.clone()));
+        let model_chooser = cx.new(|_| ModelChooserView::new(state.clone()));
         window.focus(&composer.focus_handle(cx), cx);
         Self {
             state,
@@ -162,6 +169,7 @@ impl MeridaApp {
             settings,
             tasks_panel,
             view_picker,
+            model_chooser,
         }
     }
 }

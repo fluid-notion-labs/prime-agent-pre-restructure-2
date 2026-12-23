@@ -29,6 +29,24 @@ impl MessageSink for RecordingSink {
     }
 }
 
+/// Records model requests and picks; message sends are ignored.
+#[derive(Clone, Default)]
+struct ModelSink(Rc<RefCell<Vec<String>>>);
+
+impl MessageSink for ModelSink {
+    fn send_message(&mut self, _text: &str) {}
+
+    fn request_models(&mut self) {
+        self.0.borrow_mut().push("request_models".to_owned());
+    }
+
+    fn select_model(&mut self, provider: &str, model_id: &str) {
+        self.0
+            .borrow_mut()
+            .push(format!("select_model {provider}/{model_id}"));
+    }
+}
+
 /// One node of the debug a11y tree, as dev-relay would ship it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Node {
@@ -511,3 +529,47 @@ fn stub_error_then_ok_lets_the_user_retry(cx: &mut TestAppContext) {
     );
 }
 
+
+#[gpui::test]
+fn alt_m_requests_models_and_enter_on_a_found_model_selects_it(cx: &mut TestAppContext) {
+    let sink = ModelSink::default();
+    let calls = sink.0.clone();
+    let (app, cx) = open_with_sink(cx, Box::new(sink));
+    cx.simulate_keystrokes("alt-m");
+    assert!(has(cx, "Group", "model-chooser"), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "ListItem", "loading models…"));
+    assert_eq!(*calls.borrow(), ["request_models"]);
+
+    let models = serde_json::json!({ "models": [
+        { "provider": "anthropic", "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5",
+          "reasoning": true, "contextWindow": 200000 },
+        { "provider": "local", "id": "llama-3-8b", "name": "Llama 3 8B",
+          "reasoning": false, "contextWindow": 8192 },
+    ] });
+    app.state.update(cx, |state, _| {
+        state.apply_update(
+            UiUpdate::Models(pa_merida::model_chooser::ModelEntry::from_reply(&models)),
+            &mut || {},
+        );
+    });
+    cx.run_until_parked();
+    assert!(has(cx, "ListItem", "local, 1 model"), "tree: {:#?}", nodes(cx));
+
+    cx.simulate_input("llama");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        *calls.borrow(),
+        ["request_models", "select_model local/llama-3-8b"]
+    );
+    assert!(!has(cx, "Group", "model-chooser"));
+}
+
+#[gpui::test]
+fn alt_m_again_closes_the_chooser(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    cx.simulate_keystrokes("alt-m");
+    assert!(has(cx, "Group", "model-chooser"));
+    cx.simulate_keystrokes("alt-m");
+    assert!(!has(cx, "Group", "model-chooser"));
+}

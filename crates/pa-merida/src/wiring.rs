@@ -13,6 +13,7 @@ use tracing::debug;
 use crate::app_state::{ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
 use crate::current_model::CurrentModel;
 use crate::daemon_client::{DaemonClient, DaemonEvent};
+use crate::model_chooser::ModelEntry;
 use crate::devforge::{parse_directive, DevforgeCmd, DevforgeSeam};
 use crate::task_item::TaskItem;
 use crate::transcript::TranscriptModel;
@@ -21,14 +22,33 @@ use crate::transcript::TranscriptModel;
 const CONNECT_ATTEMPTS: u32 = 3;
 const CONNECT_BACKOFF_MS: u64 = 1_000;
 
+/// One request from the UI to the wiring task.
+#[derive(Debug, PartialEq, Eq)]
+enum Outgoing {
+    Prompt(String),
+    ListModels,
+    SetModel { provider: String, model_id: String },
+}
+
 /// The real sink: hands composer sends to the wiring task's outbox.
 pub struct DaemonSink {
-    outbox: UnboundedSender<String>,
+    outbox: UnboundedSender<Outgoing>,
 }
 
 impl MessageSink for DaemonSink {
     fn send_message(&mut self, text: &str) {
-        let _ = self.outbox.send(text.to_owned());
+        let _ = self.outbox.send(Outgoing::Prompt(text.to_owned()));
+    }
+
+    fn request_models(&mut self) {
+        let _ = self.outbox.send(Outgoing::ListModels);
+    }
+
+    fn select_model(&mut self, provider: &str, model_id: &str) {
+        let _ = self.outbox.send(Outgoing::SetModel {
+            provider: provider.to_owned(),
+            model_id: model_id.to_owned(),
+        });
     }
 }
 
@@ -53,7 +73,7 @@ pub fn launch(
 async fn run(
     socket_path: std::path::PathBuf,
     ui: UnboundedSender<UiUpdate>,
-    outbox: UnboundedReceiver<String>,
+    outbox: UnboundedReceiver<Outgoing>,
     devforge: DevforgeSeam,
 ) {
     let _ = ui.send(UiUpdate::Status(ConnectionStatus::Connecting));
@@ -77,6 +97,7 @@ async fn run(
         session: session.clone(),
     }));
     spawn_startup_model(&client, &session, &ui);
+    spawn_list_models(&client, &session, &ui);
     pump(client, events, session, ui, outbox, devforge).await;
 }
 
@@ -111,6 +132,24 @@ fn spawn_startup_model(client: &DaemonClient, session: &str, ui: &UnboundedSende
             }
         }
         report_model(&client, &session, &ui).await;
+    });
+}
+
+/// Fetch the available models off the pump and hand them to the chooser.
+fn spawn_list_models(client: &DaemonClient, session: &str, ui: &UnboundedSender<UiUpdate>) {
+    let client = client.clone();
+    let session = session.to_owned();
+    let ui = ui.clone();
+    tokio::spawn(async move {
+        match client.get_available_models(&session).await {
+            Ok(data) => {
+                let _ = ui.send(UiUpdate::Models(ModelEntry::from_reply(&data)));
+            }
+            Err(error) => {
+                eprintln!("pa-merida: get_available_models: {error:#}");
+                let _ = ui.send(UiUpdate::Error(format!("Could not list models: {error}")));
+            }
+        }
     });
 }
 
@@ -205,7 +244,7 @@ async fn pump(
     mut events: UnboundedReceiver<DaemonEvent>,
     session: String,
     ui: UnboundedSender<UiUpdate>,
-    mut outbox: UnboundedReceiver<String>,
+    mut outbox: UnboundedReceiver<Outgoing>,
     mut devforge: DevforgeSeam,
 ) {
     let mut model = TranscriptModel::default();
@@ -286,9 +325,26 @@ async fn pump(
                     });
                 }
             },
-            text = outbox.recv() => match text {
+            request = outbox.recv() => match request {
                 None => return,
-                Some(text) => {
+                Some(Outgoing::ListModels) => {
+                    spawn_list_models(&client, &session, &ui);
+                }
+                Some(Outgoing::SetModel { provider, model_id }) => {
+                    let client = client.clone();
+                    let session = session.clone();
+                    let ui = ui.clone();
+                    tokio::spawn(async move {
+                        match client.set_model(&session, &provider, &model_id).await {
+                            Ok(()) => report_model(&client, &session, &ui).await,
+                            Err(error) => {
+                                eprintln!("pa-merida: set_model {provider}/{model_id}: {error:#}");
+                                let _ = ui.send(UiUpdate::Error(format!("Model not changed: {error}")));
+                            }
+                        }
+                    });
+                }
+                Some(Outgoing::Prompt(text)) => {
                     debug!(session = %session, chars = text.len(), "composer send");
                     let _ = ui.send(UiUpdate::Busy(true));
                     let sender = client.clone();
@@ -706,7 +762,20 @@ mod tests {
         let (outbox, mut outbox_rx) = mpsc::unbounded_channel();
         let mut sink = DaemonSink { outbox };
         sink.send_message("hi daemon");
-        assert_eq!(outbox_rx.recv().await.as_deref(), Some("hi daemon"));
+        assert_eq!(
+            outbox_rx.recv().await,
+            Some(Outgoing::Prompt("hi daemon".to_owned()))
+        );
+        sink.request_models();
+        assert_eq!(outbox_rx.recv().await, Some(Outgoing::ListModels));
+        sink.select_model("anthropic", "claude-sonnet-5-5");
+        assert_eq!(
+            outbox_rx.recv().await,
+            Some(Outgoing::SetModel {
+                provider: "anthropic".to_owned(),
+                model_id: "claude-sonnet-5-5".to_owned(),
+            })
+        );
     }
 
     #[tokio::test]

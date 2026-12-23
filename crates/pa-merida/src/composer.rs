@@ -13,6 +13,7 @@ use crate::app_state::{
 };
 use crate::editing::{line_spans, Draft, Span, SpanKind};
 use crate::keymap::{lookup, Action, KeyTier};
+use crate::model_chooser::ChooserCommit;
 use crate::settings_menu::SettingsMenu;
 
 /// Palette: dark surfaces, dim placeholder, selection and caret accents.
@@ -125,6 +126,15 @@ impl Composer {
                             });
                             cx.notify();
                         }
+                        Action::ToggleModelChooser => {
+                            let opened = self.state.update(cx, |state, _| {
+                                state.toggle_model_chooser() && state.mode() == AppMode::ModelChooser
+                            });
+                            if opened {
+                                self.sink.request_models();
+                            }
+                            cx.notify();
+                        }
                         _ => {}
                     }
                 }
@@ -176,6 +186,48 @@ impl Composer {
                         }
                     }
                 }
+            }
+            // ── model-chooser key routing ────────────────────────────────────────
+            // Only the arrow keys move: letters (j, k included) are search text.
+            _ if self.state.read(cx).mode() == AppMode::ModelChooser => {
+                if modifiers.modified() {
+                    return;
+                }
+                match key {
+                    "escape" => {
+                        self.state.update(cx, |state, _| state.exit_mode());
+                    }
+                    "enter" => {
+                        let commit = self.state.update(cx, |state, _| {
+                            let commit = state.chooser_mut().commit();
+                            if matches!(commit, ChooserCommit::Select { .. }) {
+                                state.exit_mode();
+                            }
+                            commit
+                        });
+                        if let ChooserCommit::Select { provider, model_id } = commit {
+                            self.sink.select_model(&provider, &model_id);
+                        }
+                    }
+                    "backspace" => {
+                        self.state.update(cx, |state, _| state.chooser_mut().backspace());
+                    }
+                    "up" => {
+                        self.state
+                            .update(cx, |state, _| state.chooser_mut().move_selection(-1));
+                    }
+                    "down" => {
+                        self.state
+                            .update(cx, |state, _| state.chooser_mut().move_selection(1));
+                    }
+                    _ => {
+                        if let Some(text) = keystroke.key_char.as_ref() {
+                            self.state
+                                .update(cx, |state, _| state.chooser_mut().push_text(text));
+                        }
+                    }
+                }
+                cx.notify();
             }
             // ── normal chat key routing ───────────────────────────────────────────
             // gap-5: ctrl-, opens/closes the settings menu (Other tier; standard shortcut)
