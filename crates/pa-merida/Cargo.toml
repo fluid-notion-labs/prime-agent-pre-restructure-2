@@ -35,8 +35,6 @@ gpui_platform = { package = "gpui-platform-gpui-unofficial", git = "https://gith
 image = { version = "0.25", default-features = false, features = ["png"] }
 run-report = { path = "../run-report" }
 tempfile = "3"
-gpui_platform = { package = "gpui-platform-gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959", features = ["test-support", "x11", "wayland", "font-kit"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 uuid = { version = "1", features = ["v4"] }
 
 [lints]
