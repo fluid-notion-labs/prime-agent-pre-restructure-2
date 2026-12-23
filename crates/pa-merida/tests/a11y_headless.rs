@@ -735,7 +735,7 @@ fn ctrl_alt_d_opens_the_accordion_and_escape_closes_it_keeping_the_draft(cx: &mu
     cx.simulate_input("abc");
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(has(cx, "Group", "demo"), "tree: {:#?}", nodes(cx));
-    assert!(has(cx, "Button", "2D") && has(cx, "Button", "Others"));
+    assert!(has(cx, "Button", "Tree demos") && has(cx, "Button", "Others"));
     assert!(has(cx, "Button", "3D - coming later"));
     assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer not rendered in demo mode");
     assert!(has(cx, "TreeItem", "1 sample.json: {13}") || has(cx, "TreeItem", "1 sample.json: {14}") || nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")), "tree: {:#?}", nodes(cx));
@@ -861,4 +861,92 @@ fn spring_graph_collapses_a_big_array_to_300_nodes(cx: &mut TestAppContext) {
         spring_label(cx),
         "spring graph: 300 nodes, 299 edges, selected big: [1000]"
     );
+}
+
+// ---- demo bar (always-visible buttons along the top) ----
+
+fn click(cx: &mut VisualTestContext, role: &str, label: &str) {
+    let node = find(&nodes(cx), role, label).unwrap_or_else(|| panic!("no {role} {label}"));
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&node, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+}
+
+fn demo_section(app: &App, cx: &mut VisualTestContext) -> Option<usize> {
+    app.window
+        .read_with(cx, |a, cx| a.demo().and_then(|d| d.read(cx).open_section()))
+        .unwrap()
+}
+
+fn type_draft(cx: &mut VisualTestContext, text: &str) {
+    click(cx, "TextInput", "Message");
+    cx.simulate_input(text);
+}
+
+#[gpui::test]
+fn the_bar_shows_text_2d_and_a_named_3d_without_taking_focus_from_the_composer(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    for label in ["Text", "2D", "3D (soon)"] {
+        assert!(has(cx, "Button", label), "{label}: {:#?}", nodes(cx));
+    }
+    assert!(!has(cx, "Button", "spring graph"), "2D types hidden until 2D is open");
+    cx.simulate_input("abc");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "typing still reaches the composer");
+}
+
+#[gpui::test]
+fn clicking_text_opens_the_tree_demos_and_clicking_again_closes_keeping_the_draft(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    type_draft(cx, "abc");
+    click(cx, "Button", "Text");
+    assert!(has(cx, "Group", "demo"));
+    assert_eq!(demo_section(&app, cx), Some(0));
+    assert!(nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")));
+    click(cx, "Button", "Text");
+    assert!(!has(cx, "Group", "demo"));
+    assert!(has(cx, "Button", "Text"), "bar stays");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "draft survived");
+}
+
+#[gpui::test]
+fn two_d_opens_types_remembers_the_last_one_and_3d_does_nothing(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    click(cx, "Button", "3D (soon)");
+    assert!(!has(cx, "Group", "demo"), "3D is disabled");
+    click(cx, "Button", "2D");
+    assert!(has(cx, "Group", "demo"));
+    for label in ["tree", "spring graph", "others"] {
+        assert!(has(cx, "Button", label), "{label}");
+    }
+    click(cx, "Button", "spring graph");
+    assert_eq!(demo_section(&app, cx), Some(3));
+    click(cx, "Button", "2D");
+    assert!(!has(cx, "Group", "demo"), "second click closes");
+    click(cx, "Button", "2D");
+    assert_eq!(demo_section(&app, cx), Some(3), "last 2D type remembered");
+    click(cx, "Button", "others");
+    assert_eq!(demo_section(&app, cx), Some(2));
+    click(cx, "Button", "Text");
+    assert_eq!(demo_section(&app, cx), Some(0), "one section open at a time");
+    assert!(!has(cx, "Button", "spring graph"), "types hide when 2D is not active");
+}
+
+#[gpui::test]
+fn the_bar_is_reachable_by_keyboard(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    type_draft(cx, "abc");
+    cx.simulate_keystrokes("ctrl-alt-b right enter");
+    assert_eq!(demo_section(&app, cx), Some(0), "2D opens its remembered type (tree)");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(!has(cx, "Group", "demo"));
+    cx.simulate_keystrokes("ctrl-alt-b tab tab tab enter");
+    assert!(has(cx, "Group", "demo"), "tab wraps to Text");
+    cx.simulate_keystrokes("ctrl-alt-d ctrl-alt-b escape enter");
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "esc on the bar returns to the composer");
 }
