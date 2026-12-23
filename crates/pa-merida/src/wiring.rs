@@ -11,6 +11,7 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tracing::debug;
 
 use crate::app_state::{ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
+use crate::current_model::CurrentModel;
 use crate::daemon_client::{DaemonClient, DaemonEvent};
 use crate::devforge::{parse_directive, DevforgeCmd, DevforgeSeam};
 use crate::task_item::TaskItem;
@@ -90,24 +91,39 @@ fn parse_model_spec(spec: &str) -> Option<(&str, &str)> {
 /// daemon saves the pick as its default model. A refusal (unknown model, no
 /// credential) is shown as an error and the session keeps its model.
 fn spawn_startup_model(client: &DaemonClient, session: &str, ui: &UnboundedSender<UiUpdate>) {
-    let Ok(spec) = std::env::var("PA_MERIDA_MODEL") else {
-        return;
-    };
     let client = client.clone();
     let session = session.to_owned();
     let ui = ui.clone();
     tokio::spawn(async move {
-        let Some((provider, model_id)) = parse_model_spec(&spec) else {
-            let _ = ui.send(UiUpdate::Error(format!(
-                "PA_MERIDA_MODEL must be provider/model-id, got {spec:?}"
-            )));
-            return;
-        };
-        if let Err(error) = client.set_model(&session, provider, model_id).await {
-            eprintln!("pa-merida: PA_MERIDA_MODEL {spec}: {error:#}");
-            let _ = ui.send(UiUpdate::Error(format!("Model not changed: {error}")));
+        if let Ok(spec) = std::env::var("PA_MERIDA_MODEL") {
+            match parse_model_spec(&spec) {
+                None => {
+                    let _ = ui.send(UiUpdate::Error(format!(
+                        "PA_MERIDA_MODEL must be provider/model-id, got {spec:?}"
+                    )));
+                }
+                Some((provider, model_id)) => {
+                    if let Err(error) = client.set_model(&session, provider, model_id).await {
+                        eprintln!("pa-merida: PA_MERIDA_MODEL {spec}: {error:#}");
+                        let _ = ui.send(UiUpdate::Error(format!("Model not changed: {error}")));
+                    }
+                }
+            }
         }
+        report_model(&client, &session, &ui).await;
     });
+}
+
+/// Read the session's model and thinking level and hand them to the UI.
+async fn report_model(client: &DaemonClient, session: &str, ui: &UnboundedSender<UiUpdate>) {
+    match client.get_state(session).await {
+        Ok(data) => {
+            if let Some(model) = CurrentModel::from_state(&data) {
+                let _ = ui.send(UiUpdate::Model(model));
+            }
+        }
+        Err(error) => eprintln!("pa-merida: get_state: {error:#}"),
+    }
 }
 
 /// Connect with 1s-doubling backoff: `None` when every attempt fails.

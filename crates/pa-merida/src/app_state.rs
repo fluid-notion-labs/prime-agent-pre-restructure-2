@@ -6,6 +6,7 @@
 //! the composer draft lives in the composer's own editing model.
 
 use crate::build_info::BuildInfo;
+use crate::current_model::CurrentModel;
 use crate::task_item::TaskItem;
 use gpui::ScrollHandle;
 
@@ -224,6 +225,8 @@ pub struct AppState {
     picker_query: String,
     /// Index into the filtered variant list; clamped on mutation.
     picker_selected: usize,
+    /// The session's model, once the daemon has reported it.
+    model: Option<CurrentModel>,
     /// Last send error from the wiring task; shown in the status bar.
     send_error: Option<String>,
     /// Whether the agent is currently processing a turn (waiting for response).
@@ -248,6 +251,7 @@ impl AppState {
             view_filter: ViewFilter::default(),
             picker_query: String::new(),
             picker_selected: 0,
+            model: None,
             send_error: None,
             busy: false,
             transcript_scroll: ScrollHandle::default(),
@@ -287,6 +291,12 @@ impl AppState {
     #[must_use]
     pub fn socket_path(&self) -> &str {
         &self.socket_path
+    }
+
+    /// The session's current model, when known.
+    #[must_use]
+    pub fn model(&self) -> Option<&CurrentModel> {
+        self.model.as_ref()
     }
 
     // ── transcript ────────────────────────────────────────────────────────
@@ -498,6 +508,10 @@ impl AppState {
                 self.send_error = Some(msg);
                 notify();
             }
+            UiUpdate::Model(model) => {
+                self.model = Some(model);
+                notify();
+            }
             UiUpdate::Busy(busy) => {
                 if self.busy != busy {
                     self.busy = busy;
@@ -545,6 +559,8 @@ pub enum UiUpdate {
     Error(String),
     /// Agent busy state changed (thinking/processing).
     Busy(bool),
+    /// The session's model changed or was first reported (`get_state`).
+    Model(CurrentModel),
 }
 
 #[cfg(test)]
@@ -587,6 +603,21 @@ mod tests {
         state.apply_update(UiUpdate::Status(ConnectionStatus::Connecting), &mut notify);
         state.apply_update(UiUpdate::Rows(vec![]), &mut notify);
         assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn model_update_sets_the_current_model() {
+        let mut state = AppState::new("sock");
+        assert_eq!(state.model(), None);
+        let model = CurrentModel {
+            provider: "anthropic".to_owned(),
+            id: "claude-sonnet-5-5".to_owned(),
+            thinking: "medium".to_owned(),
+        };
+        let mut notified = false;
+        state.apply_update(UiUpdate::Model(model.clone()), &mut || notified = true);
+        assert!(notified);
+        assert_eq!(state.model(), Some(&model));
     }
 
     #[test]

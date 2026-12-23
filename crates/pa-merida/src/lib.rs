@@ -7,6 +7,7 @@ pub mod app_state;
 pub mod paths;
 pub mod build_info;
 pub mod composer;
+pub mod current_model;
 pub mod daemon_client;
 #[cfg(debug_assertions)]
 pub mod dev_relay;

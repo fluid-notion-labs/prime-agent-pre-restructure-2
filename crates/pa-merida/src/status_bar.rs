@@ -4,6 +4,7 @@ use gpui::prelude::*;
 use gpui::{div, px, relative, rgb, Context, Entity, Render, Role, Window};
 
 use crate::app_state::{AppState, ConnectionStatus};
+use crate::current_model::CurrentModel;
 
 /// Palette: dark surfaces and one accent per connection state.
 const BAR_BG: u32 = 0x16_16_1b;
@@ -53,6 +54,7 @@ impl Render for StatusBar {
         let send_error = state.send_error().map(str::to_owned);
         let build_label = state.build().label();
         let busy = state.is_busy();
+        let model_label = state.model().map(CurrentModel::label);
         let color = status_color(&status);
 
         let status_text = status_label(&status);
@@ -88,6 +90,18 @@ impl Render for StatusBar {
                     .aria_label("Thinking")
                     .text_color(rgb(AMBER))
                     .child("Thinking")
+                    .into_any_element(),
+            );
+        }
+
+        if let Some(model_label) = model_label {
+            left_children.push(
+                div()
+                    .id("model-label")
+                    .role(Role::Label)
+                    .aria_label(format!("Model: {model_label}"))
+                    .text_color(rgb(TEXT))
+                    .child(model_label)
                     .into_any_element(),
             );
         }
