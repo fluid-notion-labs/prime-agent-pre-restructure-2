@@ -1,0 +1,52 @@
+{
+  "description": "Like models, but set_model is refused as unauthenticated.",
+  "sessions": [
+    {
+      "activeSessionId": "stub-sess-1",
+      "sessionId": "stub-sess-1",
+      "sessionName": "stub session",
+      "activity": "idle"
+    }
+  ],
+  "get_rlm_children": {
+    "children": [],
+    "eventSequence": 0
+  },
+  "prompt_replies": [
+    {
+      "success": true
+    }
+  ],
+  "available_models": [
+    {
+      "id": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "provider": "anthropic",
+      "reasoning": true,
+      "contextWindow": 200000
+    },
+    {
+      "id": "claude-opus-4-7",
+      "name": "Claude Opus 4.7",
+      "provider": "anthropic",
+      "reasoning": true,
+      "contextWindow": 1000000
+    },
+    {
+      "id": "llama-3-8b",
+      "name": "Llama 3 8B",
+      "provider": "local",
+      "reasoning": false,
+      "contextWindow": 8192
+    }
+  ],
+  "state": {
+    "model": {
+      "provider": "anthropic",
+      "id": "claude-opus-4-7"
+    },
+    "thinkingLevel": "medium"
+  },
+  "events": [],
+  "set_model_error": "Provider anthropic is not signed in."
+}

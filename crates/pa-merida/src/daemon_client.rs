@@ -437,6 +437,82 @@ impl DaemonClient {
             })))
         }
     }
+
+    /// Run one session-addressed command and return its reply data
+    /// (`Null` when the reply carries none). A refusal becomes an error
+    /// carrying the daemon's message.
+    async fn session_command_data(&self, command: DaemonCommand, name: &str) -> Result<Value> {
+        let response = self.request(command).await?;
+        if response.success {
+            Ok(response.data.unwrap_or(Value::Null))
+        } else {
+            Err(anyhow!(response
+                .error
+                .unwrap_or_else(|| format!("The daemon rejected {name}."))))
+        }
+    }
+
+    /// The models the daemon can use right now (`{ models: [...] }`); only
+    /// providers with a credential appear.
+    ///
+    /// # Errors
+    ///
+    /// Transport failure, timeout, or a daemon refusal.
+    pub async fn get_available_models(&self, active_session_id: &str) -> Result<Value> {
+        self.session_command_data(
+            DaemonCommand::GetAvailableModels {
+                id: None,
+                active_session_id: active_session_id.to_owned(),
+                rest: Map::new(),
+            },
+            "get_available_models",
+        )
+        .await
+    }
+
+    /// Switch the session to `provider`/`model_id`. The daemon also saves it
+    /// as the default model in its settings.
+    ///
+    /// # Errors
+    ///
+    /// Transport failure, or a refusal such as an unknown model or a
+    /// provider without credentials; the error text is the daemon's.
+    pub async fn set_model(
+        &self,
+        active_session_id: &str,
+        provider: &str,
+        model_id: &str,
+    ) -> Result<()> {
+        self.session_command_data(
+            DaemonCommand::SetModel {
+                id: None,
+                active_session_id: active_session_id.to_owned(),
+                provider: provider.to_owned(),
+                model_id: model_id.to_owned(),
+                rest: Map::new(),
+            },
+            "set_model",
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Session state (`model`, `thinkingLevel`, ...) as raw reply data.
+    ///
+    /// # Errors
+    ///
+    /// Transport failure, timeout, or a daemon refusal.
+    pub async fn get_state(&self, active_session_id: &str) -> Result<Value> {
+        self.session_command_data(
+            DaemonCommand::GetState {
+                id: None,
+                active_session_id: active_session_id.to_owned(),
+                rest: Map::new(),
+            },
+            "get_state",
+        )
+        .await
+    }
 }
 
 /// The protocol version the client speaks, for the fake daemon's tests.
@@ -548,6 +624,25 @@ mod tests {
         client.send_prompt("abc", "hello", true).await.unwrap();
         let error = client.send_prompt("abc", "reject me", false).await.unwrap_err();
         assert_eq!(error.to_string(), "Agent is already processing.");
+    }
+
+    #[tokio::test]
+    async fn model_commands_complete_against_the_daemon() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket_path = serve(dir.path(), vec![]).await;
+        let (client, _events) = DaemonClient::connect(&socket_path).await.unwrap();
+        assert_eq!(
+            client.get_available_models("abc").await.unwrap(),
+            serde_json::json!({ "echoed": "get_available_models" })
+        );
+        assert_eq!(
+            client.get_state("abc").await.unwrap(),
+            serde_json::json!({ "echoed": "get_state" })
+        );
+        client
+            .set_model("abc", "anthropic", "claude-sonnet-5-5")
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

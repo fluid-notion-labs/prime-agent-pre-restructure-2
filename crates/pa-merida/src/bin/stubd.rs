@@ -8,6 +8,9 @@
 //!   - Sends daemon_hello.
 //!   - Answers `list` with the sessions from the script.
 //!   - Answers `get_rlm_children` with the script's get_rlm_children data.
+//!   - Answers `get_available_models` with the script's `available_models`,
+//!     `get_state` with its `state`, and `set_model` with success (updating
+//!     the state's model) or the script's `set_model_error`.
 //!   - Answers `prompt` commands using prompt_replies in order (cycles on last).
 //!   - After `attach`, plays events whose trigger == "after_attach".
 //!   - After each successful `prompt`, plays events whose trigger == "after_prompt".
@@ -39,6 +42,16 @@ struct Script {
     get_rlm_children: Value,
     #[serde(default)]
     prompt_replies: Vec<PromptReply>,
+    /// Answer to `get_available_models`: the `models` array.
+    #[serde(default)]
+    available_models: Vec<Value>,
+    /// Answer to `get_state` (`{model, thinkingLevel}`); a successful
+    /// `set_model` rewrites its `model` to the requested one.
+    #[serde(default)]
+    state: Value,
+    /// When set, `set_model` is refused with this message.
+    #[serde(default)]
+    set_model_error: Option<String>,
     #[serde(default)]
     events: Vec<ScriptEvent>,
 }
@@ -141,6 +154,7 @@ async fn main() -> anyhow::Result<()> {
         .collect();
 
     let list_data = json!({ "sessions": script.sessions });
+    let mut state = script.state.clone();
     let mut prompt_reply_idx: usize = 0;
     let fallback_reply = PromptReply { success: true, error: None };
     let prompt_replies = &script.prompt_replies;
@@ -199,6 +213,42 @@ async fn main() -> anyhow::Result<()> {
                 "success": true,
                 "data": script.get_rlm_children
             }),
+            "get_available_models" => json!({
+                "type": "response",
+                "id": id,
+                "command": "get_available_models",
+                "success": true,
+                "data": { "models": script.available_models }
+            }),
+            "get_state" => json!({
+                "type": "response",
+                "id": id,
+                "command": "get_state",
+                "success": true,
+                "data": state
+            }),
+            "set_model" => match &script.set_model_error {
+                Some(error) => json!({
+                    "type": "response",
+                    "id": id,
+                    "command": "set_model",
+                    "success": false,
+                    "error": error
+                }),
+                None => {
+                    state["model"] = json!({
+                        "provider": envelope.pointer("/command/provider"),
+                        "id": envelope.pointer("/command/modelId"),
+                    });
+                    json!({
+                        "type": "response",
+                        "id": id,
+                        "command": "set_model",
+                        "success": true,
+                        "data": state["model"]
+                    })
+                }
+            },
             "prompt" => {
                 let reply_def = if prompt_replies.is_empty() {
                     &fallback_reply

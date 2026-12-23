@@ -75,7 +75,39 @@ async fn run(
     let _ = ui.send(UiUpdate::Status(ConnectionStatus::Connected {
         session: session.clone(),
     }));
+    spawn_startup_model(&client, &session, &ui);
     pump(client, events, session, ui, outbox, devforge).await;
+}
+
+/// Split `provider/model-id` at the first `/` (model ids may hold more).
+fn parse_model_spec(spec: &str) -> Option<(&str, &str)> {
+    let (provider, model_id) = spec.split_once('/')?;
+    (!provider.is_empty() && !model_id.is_empty()).then_some((provider, model_id))
+}
+
+/// Switch the session to `PA_MERIDA_MODEL` (`provider/model-id`) once after
+/// attach, off the pump so a slow daemon never delays the first events. The
+/// daemon saves the pick as its default model. A refusal (unknown model, no
+/// credential) is shown as an error and the session keeps its model.
+fn spawn_startup_model(client: &DaemonClient, session: &str, ui: &UnboundedSender<UiUpdate>) {
+    let Ok(spec) = std::env::var("PA_MERIDA_MODEL") else {
+        return;
+    };
+    let client = client.clone();
+    let session = session.to_owned();
+    let ui = ui.clone();
+    tokio::spawn(async move {
+        let Some((provider, model_id)) = parse_model_spec(&spec) else {
+            let _ = ui.send(UiUpdate::Error(format!(
+                "PA_MERIDA_MODEL must be provider/model-id, got {spec:?}"
+            )));
+            return;
+        };
+        if let Err(error) = client.set_model(&session, provider, model_id).await {
+            eprintln!("pa-merida: PA_MERIDA_MODEL {spec}: {error:#}");
+            let _ = ui.send(UiUpdate::Error(format!("Model not changed: {error}")));
+        }
+    });
 }
 
 /// Connect with 1s-doubling backoff: `None` when every attempt fails.
@@ -363,6 +395,21 @@ mod tests {
     use pa_types::daemon::{DAEMON_PROTOCOL_NAME, DAEMON_PROTOCOL_VERSION};
     use serde_json::json;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[test]
+    fn model_spec_splits_at_the_first_slash() {
+        assert_eq!(
+            parse_model_spec("anthropic/claude-sonnet-5-5"),
+            Some(("anthropic", "claude-sonnet-5-5"))
+        );
+        assert_eq!(
+            parse_model_spec("openrouter/z-ai/glm-5.3"),
+            Some(("openrouter", "z-ai/glm-5.3"))
+        );
+        assert_eq!(parse_model_spec("sonnet"), None);
+        assert_eq!(parse_model_spec("/sonnet"), None);
+        assert_eq!(parse_model_spec("anthropic/"), None);
+    }
 
     /// A scripted fake daemon: hello, a canned success reply to every
     /// command (`list` answers with `list_data`), then `trailing_frames`,

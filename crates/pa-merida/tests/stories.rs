@@ -130,6 +130,8 @@ enum Step {
     Absent(Target),
     Noop,
     SlowAttach(u64),
+    ModelEnv(String),
+    SetModelSeen(String, u64),
     TurnErrorSent(u64),
     PromptQueued(u64),
     PromptRejectScripted,
@@ -235,6 +237,10 @@ fn parse_step(text: &str) -> Result<Step, String> {
         let ms = ms.split('`').next().unwrap_or_default();
         return Ok(Step::SlowAttach(ms.parse().map_err(|_| unsupported())?));
     }
+    if let Some(spec) = text.strip_prefix("`PA_MERIDA_MODEL=") {
+        let spec = spec.split('`').next().unwrap_or_default();
+        return Ok(Step::ModelEnv(spec.to_owned()));
+    }
     if text.starts_with("a tree snapshot is saved as") || text == "merida is still running" {
         return Ok(Step::Noop);
     }
@@ -310,6 +316,9 @@ fn parse_step(text: &str) -> Result<Step, String> {
         }
         ["the", "daemon", "receives", "a", "second", "prompt", "command", "within", n] => {
             Ok(Step::Prompts(2, seconds(n).ok_or_else(unsupported)?))
+        }
+        ["the", "daemon", "receives", "a", "set_model", "command", "for", "Q", "within", n] => {
+            Ok(Step::SetModelSeen(quote(0)?, seconds(n).ok_or_else(unsupported)?))
         }
         ["the", "turn", "above", "has", "finished"] => Ok(Step::TurnFinished),
         ["the", "turn", "finishes"] => Ok(Step::TurnEnds),
@@ -627,7 +636,18 @@ fn click(world: &World, cx: &mut VisualTestContext, role: &str, name: &str) -> R
 fn run_step(world: &mut World, cx: &mut VisualTestContext, step: &Step) -> Result<(), String> {
     let wait = |ok: bool, what: String| if ok { Ok(()) } else { Err(what) };
     match step {
-        Step::Starts | Step::Noop | Step::SlowAttach(_) => Ok(()),
+        Step::Starts | Step::Noop | Step::SlowAttach(_) | Step::ModelEnv(_) => Ok(()),
+        Step::SetModelSeen(spec, secs) => {
+            let (provider, model_id) = spec.split_once('/').ok_or("expected provider/model-id")?;
+            let seen = poll(world, cx, *secs, |world, _| {
+                world.frames("received").iter().any(|frame| {
+                    frame["command"]["type"] == "set_model"
+                        && frame["command"]["provider"] == provider
+                        && frame["command"]["modelId"] == model_id
+                })
+            });
+            wait(seen, format!("no set_model {spec} within {secs}s"))
+        }
         Step::Absent(target) => {
             pump(world, cx);
             let found = resolve(&nodes(cx), target);
@@ -861,6 +881,14 @@ fn run_unit(
     match &slow_attach {
         Some(ms) => std::env::set_var("PA_MERIDA_SLOW_ATTACH_MS", ms),
         None => std::env::remove_var("PA_MERIDA_SLOW_ATTACH_MS"),
+    }
+    let model_env = unit[0].1.iter().find_map(|step| match step {
+        Step::ModelEnv(spec) => Some(spec.clone()),
+        _ => None,
+    });
+    match &model_env {
+        Some(spec) => std::env::set_var("PA_MERIDA_MODEL", spec),
+        None => std::env::remove_var("PA_MERIDA_MODEL"),
     }
     let (mut world, cx) = open_world(cx, &fixtures.join(format!("{fixture}.json")), &fixture);
     let mut outcomes = Vec::new();

@@ -1,0 +1,1 @@
+- Merida can switch the chat model: set `PA_MERIDA_MODEL=provider/model-id` to pick it at startup, see the current model in the status bar, and press Alt-M to choose a provider and model from what the daemon offers.
