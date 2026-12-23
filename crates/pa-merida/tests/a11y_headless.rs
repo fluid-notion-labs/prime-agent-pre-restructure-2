@@ -656,3 +656,36 @@ fn typing_does_not_hide_the_mouse_pointer(cx: &mut TestAppContext) {
     let mode = cx.update(|_, app| app.cursor_hide_mode());
     assert_eq!(mode, gpui::CursorHideMode::Never);
 }
+
+/// What is actually painted: the block caret quad follows the draft cursor.
+#[gpui::test]
+fn painted_caret_moves_with_the_cursor_and_hides_when_unfocused(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    let caret: gpui::Background = gpui::rgb(0xd8_d8_df).into();
+    let caret_xs = |cx: &mut VisualTestContext| -> Vec<f32> {
+        cx.run_until_parked();
+        cx.update(|window, _| {
+            window
+                .painted_quads()
+                .iter()
+                .filter(|quad| quad.background == caret)
+                .map(|quad| quad.bounds.origin.x.0)
+                .collect()
+        })
+    };
+    cx.simulate_input("hello world");
+    let at_end = caret_xs(cx);
+    cx.simulate_keystrokes("left left left");
+    let after_left = caret_xs(cx);
+    cx.simulate_keystrokes("ctrl-a");
+    let at_start = caret_xs(cx);
+    assert_eq!(at_end.len(), 1, "one caret at the end: {at_end:?}");
+    assert_eq!(after_left.len(), 1, "one caret after left x3: {after_left:?}");
+    assert_eq!(at_start.len(), 1, "one caret at start: {at_start:?}");
+    assert!(
+        at_start[0] < after_left[0] && after_left[0] < at_end[0],
+        "caret x should move: start {at_start:?} < mid {after_left:?} < end {at_end:?}"
+    );
+    cx.simulate_keystrokes("ctrl-,");
+    assert!(caret_xs(cx).is_empty(), "no caret while the menu holds focus");
+}
