@@ -14,6 +14,7 @@ members = [
     "crates/pa-perf",
     "crates/pa-merida",
     "crates/run-report",
+    "crates/pa-md-view",
 ]
 
 # Crossterm 0.28.1's kitty support check holds the process-wide event reader

@@ -1,0 +1,20 @@
+[package]
+name = "pa-md-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["view"]
+# The gpui view. Without it the crate is only the parser and model.
+view = ["dep:gpui"]
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false }
+gpui = { package = "gpui-unofficial", git = "https://github.com/fluid-notion-labs/gpui-unofficial", rev = "ab1ed4dd35a1e980372e3eccd9df4a011062b959", features = ["wgpu"], optional = true }
+
+[lints]
+workspace = true
