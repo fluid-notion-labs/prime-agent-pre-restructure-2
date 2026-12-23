@@ -8,7 +8,7 @@ use gpui::{
     UniformListScrollHandle, Window,
 };
 use gpui::accesskit::Role;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::tree_model::{JsonProvider, Key, TreeModel};
 
@@ -172,45 +172,4 @@ impl Render for TreeView {
                     .child(status),
             )
     }
-}
-
-/// 2D section: tree demos, one dataset per child.
-pub fn demo_2d() -> Value {
-    let mut root = serde_json::Map::new();
-    root.insert("1 sample.json".into(), demo_sample());
-    root.insert("2 big-array".into(), demo_big_array());
-    Value::Object(root)
-}
-
-/// Others section: further demos (git branches/worktrees, if in a repo).
-pub fn demo_others() -> Value {
-    let mut root = serde_json::Map::new();
-    match demo_git() {
-        Some(git) => root.insert("git".into(), git),
-        None => root.insert("git".into(), json!("not in a git repo")),
-    };
-    Value::Object(root)
-}
-pub fn demo_sample() -> Value {
-    serde_json::from_str(include_str!("../fixtures/tree/sample.json")).unwrap_or(Value::Null)
-}
-
-fn demo_big_array() -> Value {
-    json!({
-        "10k": (0..10_000).collect::<Vec<u32>>(),
-        "1M": (0..1_000_000).collect::<Vec<u32>>(),
-    })
-}
-
-fn git_lines(args: &[&str]) -> Option<Vec<String>> {
-    let out = std::process::Command::new("git").args(args).output().ok()?;
-    out.status.success().then(|| {
-        String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()
-    })
-}
-
-fn demo_git() -> Option<Value> {
-    let branches = git_lines(&["branch", "--format=%(refname:short)"])?;
-    let worktrees: Vec<String> = git_lines(&["worktree", "list"])?;
-    Some(json!({ "branches": branches, "worktrees": worktrees }))
 }

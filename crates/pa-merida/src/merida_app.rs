@@ -14,6 +14,7 @@ use crate::transcript_view::TranscriptView;
 use crate::model_chooser_view::ModelChooserView;
 use crate::demo_bar::{BarEvent, DemoBar};
 use crate::demo_screen::{CloseDemo, DemoScreen};
+use crate::demos::{DemoId, TreeFile};
 use crate::tree_view::{experimental_key, ExperimentalAction};
 use crate::view_picker::ViewPicker;
 
@@ -45,9 +46,9 @@ pub struct MeridaApp {
 
 impl Render for MeridaApp {
     fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        let section = self.demo.as_ref().and_then(|d| d.read(cx).open_section());
+        let open = self.demo.as_ref().map(|d| d.read(cx).open());
         let demo_open = self.demo_open;
-        self.demo_bar.update(cx, |bar, cx| bar.sync(demo_open, section, cx));
+        self.demo_bar.update(cx, |bar, cx| bar.sync(demo_open, open, cx));
         let mode = self.state.read(cx).mode();
         let loading_hint = self.state.read(cx).loading_hint();
 
@@ -172,7 +173,7 @@ impl Render for MeridaApp {
 }
 
 impl MeridaApp {
-    /// `--tree <file>`: open the demo screen with `value` shown in the 2D section.
+    /// `--tree <file>`: open the demo screen with `value` shown in place of the sample data.
     pub fn load_tree(
         &mut self,
         title: &str,
@@ -194,7 +195,7 @@ impl MeridaApp {
 
     fn new_demo(
         &mut self,
-        file: Option<(String, serde_json::Value)>,
+        file: TreeFile,
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) -> Entity<DemoScreen> {
@@ -206,12 +207,12 @@ impl MeridaApp {
         demo
     }
 
-    fn show_demo_section(&mut self, section: usize, window: &mut Window, cx: &mut gpui::Context<Self>) {
+    fn show_demo(&mut self, id: DemoId, window: &mut Window, cx: &mut gpui::Context<Self>) {
         if self.demo.is_none() {
             self.demo = Some(self.new_demo(None, window, cx));
         }
         if let Some(demo) = &self.demo {
-            demo.update(cx, |d, cx| d.show_section(section, cx));
+            demo.update(cx, |d, cx| d.show(id, cx));
         }
         self.set_demo_open(true, window, cx);
     }
@@ -258,7 +259,7 @@ impl MeridaApp {
         window.focus(&composer.focus_handle(cx), cx);
         let demo_bar = cx.new(DemoBar::new);
         cx.subscribe_in(&demo_bar, window, |this, _, event: &BarEvent, window, cx| match event {
-            BarEvent::Show(section) => this.show_demo_section(*section, window, cx),
+            BarEvent::Show(id) => this.show_demo(*id, window, cx),
             BarEvent::Hide => this.set_demo_open(false, window, cx),
             BarEvent::Leave => {
                 let open = this.demo_open;
