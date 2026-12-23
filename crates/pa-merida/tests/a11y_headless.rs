@@ -11,6 +11,7 @@ use gpui::{
 };
 use pa_merida::app_state::{AppMode, AppState, ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
 use pa_merida::build_info::BuildInfo;
+use pa_merida::composer::Composer;
 use pa_merida::dev_relay::{
     dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
 };
@@ -589,3 +590,36 @@ fn tasklist_mode_ignores_draft_editing_keys(cx: &mut TestAppContext) {
 
     assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()]);
 }
+
+/// A motion key changes the draft cursor, so the composer must notify or the
+/// drawn caret stays where it was.
+#[gpui::test]
+fn cursor_motion_keys_notify_the_composer(cx: &mut TestAppContext) {
+    let notified = Rc::new(std::cell::Cell::new(0_usize));
+    let seen = notified.clone();
+    cx.update(|app| {
+        app.observe_new(move |_: &mut Composer, _, cx| {
+            let seen = seen.clone();
+            cx.observe(&cx.entity(), move |_, _, _| seen.set(seen.get() + 1))
+                .detach();
+        })
+        .detach();
+    });
+    let (_app, cx) = open(cx);
+    cx.simulate_input("abc def");
+    let mut silent = Vec::new();
+    for key in [
+        "left", "right", "up", "down", "home", "end", "ctrl-a", "ctrl-e", "alt-b", "alt-f",
+        "ctrl-left", "ctrl-right", "shift-left",
+    ] {
+        let before = notified.get();
+        cx.update(|window, app| {
+            window.dispatch_keystroke(Keystroke::parse(key).expect("keystroke"), app)
+        });
+        if notified.get() == before {
+            silent.push(key);
+        }
+    }
+    assert!(silent.is_empty(), "keys that left the caret undrawn: {silent:?}");
+}
+

@@ -370,6 +370,9 @@ impl Composer {
             }
             _ => {}
         }
+        // Motion keys change only the cursor; without this the drawn caret
+        // would stay behind while the real one moves.
+        cx.notify();
     }
 
     /// One line of the draft as a flex row of styled slices: the text up
@@ -381,6 +384,7 @@ impl Composer {
         offset: usize,
         line: &str,
         font: &Font,
+        focused: bool,
     ) -> gpui::Stateful<gpui::Div> {
         let (sel_start, sel_end) = self.draft.selection_range();
         let (cursor_line, cursor_col) = self.draft.cursor_line_col();
@@ -389,49 +393,33 @@ impl Composer {
             sel_start.saturating_sub(offset).min(line_len),
             sel_end.saturating_sub(offset).min(line_len),
         );
-        let caret = (index == cursor_line).then_some(cursor_col);
+        let caret = (focused && index == cursor_line).then_some(cursor_col);
         let spans = line_spans(line, sel.0, sel.1, caret);
 
-        // The caret is one styled slice (a highlighted character), or — at
-        // end of line, where there is no character — an empty span that the
-        // flex row renders as a thin bar.
-        let caret_at = spans
-            .iter()
-            .position(|span| span.kind == SpanKind::Caret)
-            .unwrap_or(spans.len());
-        let caret_is_empty = spans
-            .get(caret_at)
-            .is_some_and(|span| span.kind == SpanKind::Caret && span.text.is_empty());
-        let (before, after) = match spans.get(caret_at) {
-            Some(_span) if caret_is_empty => {
-                (spans[..caret_at].to_vec(), spans[caret_at + 1..].to_vec())
-            }
-            Some(_) => (spans[..=caret_at].to_vec(), spans[caret_at + 1..].to_vec()),
-            None => (spans, Vec::new()),
-        };
+        // One text flow, so a long line wraps with the caret inside it. At end
+        // of line the caret is a highlighted blank.
+        let spans = block_caret(spans);
 
         let mut line = div()
             .id(format!("line-{index}"))
             .flex()
             .flex_row()
             .min_h(px(20.0));
-        if let Some((text, runs)) = styled(&before, font) {
-            line = line.child(StyledText::new(text).with_runs(runs));
-        }
-        if caret_is_empty {
-            line = line.child(
-                div()
-                    .w(px(2.0))
-                    .h(px(16.0))
-                    .rounded(px(1.0))
-                    .bg(rgb(CARET_BG)),
-            );
-        }
-        if let Some((text, runs)) = styled(&after, font) {
+        if let Some((text, runs)) = styled(&spans, font) {
             line = line.child(StyledText::new(text).with_runs(runs));
         }
         line
     }
+}
+
+/// Give the end-of-line caret (an empty span) a blank character to paint.
+fn block_caret(mut spans: Vec<Span>) -> Vec<Span> {
+    for span in &mut spans {
+        if span.kind == SpanKind::Caret && span.text.is_empty() {
+            span.text.push(' ');
+        }
+    }
+    spans
 }
 
 /// Flatten spans into (text, runs) for `StyledText`; `None` when empty.
@@ -540,10 +528,31 @@ impl Render for Composer {
                 .when(!empty, |field| {
                     field.children(
                         lines.iter().enumerate().map(|(index, line)| {
-                            self.line_element(index, offsets[index], line, &font)
+                            self.line_element(index, offsets[index], line, &font, focused)
                         }),
                     )
                 }),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn end_of_line_caret_paints_a_blank_inside_the_text_flow() {
+        let spans = block_caret(line_spans("ab", 0, 0, Some(2)));
+        let (text, runs) = styled(&spans, &Font::default()).expect("spans");
+        assert_eq!(text, "ab ");
+        assert_eq!(runs.iter().map(|run| run.len).sum::<usize>(), text.len());
+        assert_eq!(spans.last().map(|span| span.kind), Some(SpanKind::Caret));
+    }
+
+    #[test]
+    fn caret_on_an_empty_line_is_one_blank() {
+        let spans = block_caret(line_spans("", 0, 0, Some(0)));
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].text, " ");
     }
 }
