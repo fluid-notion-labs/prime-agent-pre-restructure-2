@@ -1,0 +1,1 @@
+- merida: an always-visible button bar along the top (Text, 2D with view types, 3D soon) opens the demo screens by click or keyboard.
