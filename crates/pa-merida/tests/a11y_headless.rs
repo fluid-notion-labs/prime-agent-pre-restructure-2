@@ -721,7 +721,7 @@ fn ctrl_alt_d_opens_the_demo_and_escape_closes_it_keeping_the_draft(cx: &mut Tes
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(has(cx, "Group", "demo"), "tree: {:#?}", nodes(cx));
     assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer not rendered in demo mode");
-    assert!(has(cx, "TreeItem", "1 sample.json: {13}") || has(cx, "TreeItem", "1 sample.json: {14}") || nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "TreeItem", "1 sample.json"), "tree: {:#?}", nodes(cx));
     cx.simulate_keystrokes("escape");
     assert!(!has(cx, "Group", "demo"));
     cx.simulate_keystrokes("enter");
@@ -737,7 +737,7 @@ fn ctrl_alt_d_opens_the_demo_and_escape_closes_it_keeping_the_draft(cx: &mut Tes
 fn tree_keys_move_selection_expand_collapse_and_follow_links(cx: &mut TestAppContext) {
     let (app, cx) = open(cx);
     load_tree(&app, cx, serde_json::json!({"a": {"b": 1, "c": [2, 3]}, "d": "x", "l": "#/a/c"}));
-    assert!(has(cx, "TreeItem", "a: {2}"), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "TreeItem", "a"), "tree: {:#?}", nodes(cx));
     assert!(has(cx, "TreeItem", "d: \"x\""));
     assert!(!has(cx, "TreeItem", "b: 1"), "a is collapsed");
     cx.simulate_keystrokes("down");
@@ -758,6 +758,39 @@ fn tree_keys_move_selection_expand_collapse_and_follow_links(cx: &mut TestAppCon
     assert_eq!(tree_path(&app, cx), "/a/c", "enter on a link jumps");
     cx.simulate_keystrokes("home");
     assert_eq!(tree_path(&app, cx), "/");
+}
+
+#[gpui::test]
+fn clicking_a_row_toggles_containers_and_selects_leaves(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    load_tree(&app, cx, serde_json::json!({"a": {"b": 1}, "d": "x"}));
+    let row_a = find(&nodes(cx), "TreeItem", "a").expect("row a");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&row_a, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+    assert!(has(cx, "TreeItem", "b: 1"), "click expands a collapsed row");
+    let row_d = find(&nodes(cx), "TreeItem", "d: \"x\"").expect("row d");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&row_d, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+    assert_eq!(tree_path(&app, cx), "/d", "click selects a leaf");
+}
+
+#[gpui::test]
+fn clicking_a_link_row_follows_the_link(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    load_tree(&app, cx, serde_json::json!({"a": {"c": [2, 3]}, "l": "#/a/c"}));
+    let row_l = nodes(cx)
+        .into_iter()
+        .find(|n| n.role == "TreeItem" && n.label.contains('"#/a/c"'))
+        .expect("link row");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&row_l, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+    assert_eq!(tree_path(&app, cx), "/a/c", "click follows the link like enter");
 }
 
 #[gpui::test]
@@ -801,11 +834,11 @@ fn spring_graph_follows_the_text_tree_selection_and_keeps_the_draft(cx: &mut Tes
     click(cx, "Button", "spring graph");
     assert_eq!(
         spring_label(cx),
-        "spring graph: 4 nodes, 3 edges, selected $: {2}"
+        "spring graph: 4 nodes, 3 edges, selected $"
     );
     cx.simulate_keystrokes("down");
     assert_eq!(tree_path(&app, cx), "/a");
-    assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected a: {1}");
+    assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected a");
     cx.simulate_keystrokes("right down");
     assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected b: 1");
     cx.simulate_keystrokes("escape enter");
@@ -824,7 +857,7 @@ fn spring_graph_collapses_a_big_array_to_300_nodes(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("down");
     assert_eq!(
         spring_label(cx),
-        "spring graph: 300 nodes, 299 edges, selected big: [1000]"
+        "spring graph: 300 nodes, 299 edges, selected big"
     );
 }
 
