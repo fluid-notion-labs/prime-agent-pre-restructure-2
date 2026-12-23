@@ -13,18 +13,19 @@ use serde_json::Value;
 
 use crate::spring_graph::{EdgeKind, Graph};
 use crate::spring_layout::{Layout, NODE_RADIUS};
+use crate::theme;
 use crate::tree_view::TreeView;
 
 /// Most nodes drawn; the rest collapse into a `+N` node.
 pub const NODE_CAP: usize = 300;
 
-const BG: u32 = 0x10_10_14;
-const DIM: u32 = 0x9a_9a_a5;
+const BG: u32 = theme::BG;
+const DIM: u32 = theme::DIM;
 const EDGE: u32 = 0x44_44_55;
-const LINK: u32 = 0x7a_b0_ff;
+const LINK: u32 = theme::LINK;
 const NODE: u32 = 0x88_88_99;
 const CLUSTER: u32 = 0xc0_80_40;
-const ACCENT: u32 = 0x5a_8a_f0;
+const ACCENT: u32 = theme::ACCENT;
 
 pub struct SpringView {
     tree: Entity<TreeView>,
@@ -134,7 +135,14 @@ impl Render for SpringView {
             .flex()
             .flex_row()
             .bg(rgb(BG))
-            .child(div().w(px(320.0)).h_full().child(self.tree.clone()))
+            .child(
+                div()
+                    .w(px(320.0))
+                    .h_full()
+                    .border_r_1()
+                    .border_color(rgb(theme::BORDER))
+                    .child(self.tree.clone()),
+            )
             .child(
                 div()
                     .id("spring-graph")

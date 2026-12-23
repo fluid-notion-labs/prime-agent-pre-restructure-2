@@ -11,6 +11,7 @@ use std::rc::Rc;
 use gpui::{canvas, div, px, rgb, ClickEvent, Context, Entity, Render, SharedString, Window};
 use serde_json::{Map, Value};
 
+use crate::theme;
 use crate::tree_model::{subtree_weight, DataProvider, JsonProvider, NodeId};
 use crate::tree_view::TreeView;
 use crate::treemap::{layout_nested, neighbor, Algo, Cell, Dir, Options, Rect};
@@ -25,10 +26,10 @@ const DAMPEN: f64 = 0.5;
 /// Most directory entries the demo dataset reads in total.
 const ENTRY_BUDGET: usize = 3000;
 
-const BG: u32 = 0x10_10_14;
-const TEXT: u32 = 0xd8_d8_df;
-const DIM: u32 = 0x9a_9a_a5;
-const ACCENT: u32 = 0x5a_8a_f0;
+const BG: u32 = theme::BG;
+const TEXT: u32 = theme::TEXT;
+const DIM: u32 = theme::DIM;
+const ACCENT: u32 = theme::ACCENT;
 const FOLDED: u32 = 0x2a_2a_30;
 const PALETTE: [u32; 6] = [
     0x3a_5a_80, 0x4a_6a_50, 0x7a_5a_3a, 0x6a_4a_7a, 0x3a_7a_7a, 0x7a_4a_4a,
@@ -381,7 +382,14 @@ impl Render for TreemapView {
             .flex()
             .flex_row()
             .bg(rgb(BG))
-            .child(div().w(px(320.0)).h_full().child(self.tree.clone()))
+            .child(
+                div()
+                    .w(px(320.0))
+                    .h_full()
+                    .border_r_1()
+                    .border_color(rgb(theme::BORDER))
+                    .child(self.tree.clone()),
+            )
             .child(
                 div()
                     .id("treemap")
@@ -396,10 +404,13 @@ impl Render for TreemapView {
                     .text_color(rgb(DIM))
                     .child(
                         div()
-                            .px(px(8.0))
-                            .py(px(4.0))
-                            .text_size(px(12.0))
-                            .child("arrows move - enter drill in - esc/backspace out - s: squarify/slice-dice - d: dampen"),
+                            .px(px(10.0))
+                            .py(px(5.0))
+                            .border_b_1()
+                            .border_color(rgb(theme::BORDER))
+                            .text_size(px(11.0))
+                            .text_color(rgb(DIM))
+                            .child("arrows move · enter drills in · esc/backspace out · s: layout · d: dampen"),
                     )
                     .child(plot),
             )

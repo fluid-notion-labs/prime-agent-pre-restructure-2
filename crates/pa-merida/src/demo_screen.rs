@@ -10,12 +10,9 @@ use gpui::{
 };
 
 use crate::demos::{DemoId, DemoView, TreeFile};
+use crate::theme;
 use crate::tree_view::TreeView;
 use crate::treemap_view::TreemapView;
-
-const BG: u32 = 0x10_10_14;
-const TEXT: u32 = 0xd8_d8_df;
-const DIM: u32 = 0x9a_9a_a5;
 
 /// Emitted on esc; the app closes the screen.
 pub struct CloseDemo;
@@ -102,10 +99,37 @@ impl Render for DemoScreen {
             DemoView::Spring(spring) => spring.clone().into_any_element(),
             DemoView::Treemap(treemap) => treemap.clone().into_any_element(),
         };
+        let tree = self.active_tree(cx);
+        let title: SharedString = tree.read(cx).title().to_owned().into();
         let status: SharedString = {
-            let path = self.active_tree(cx).read(cx).model().reference().path;
+            let path = tree.read(cx).model().reference().path;
             if path.is_empty() { "/".to_owned() } else { path }.into()
         };
+        let header = div()
+            .id("demo-header")
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(30.0))
+            .px(px(12.0))
+            .bg(rgb(theme::BAR))
+            .border_b_1()
+            .border_color(rgb(theme::BORDER))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .text_color(rgb(theme::TEXT))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .id("demo-status")
+                    .role(Role::Status)
+                    .aria_label(status.clone())
+                    .text_size(px(11.0))
+                    .text_color(rgb(theme::DIM))
+                    .child(status),
+            );
         div()
             .id("demo-screen")
             .role(Role::Group)
@@ -116,19 +140,10 @@ impl Render for DemoScreen {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(theme::BG))
+            .text_color(rgb(theme::TEXT))
             .text_size(px(13.0))
-            .child(div().flex_1().min_h_0().pl(px(12.0)).child(content))
-            .child(
-                div()
-                    .id("demo-status")
-                    .role(Role::Status)
-                    .aria_label(status.clone())
-                    .px(px(12.0))
-                    .py(px(4.0))
-                    .text_color(rgb(DIM))
-                    .child(status),
-            )
+            .child(header)
+            .child(div().flex_1().min_h_0().child(content))
     }
 }

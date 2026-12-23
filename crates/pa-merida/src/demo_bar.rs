@@ -12,12 +12,13 @@ use gpui::{
 };
 
 use crate::demos::{two_d, DemoId, Kind};
+use crate::theme;
 
-const BG: u32 = 0x16_16_1b;
-const TEXT: u32 = 0xd8_d8_df;
+const BG: u32 = theme::BAR;
+const TEXT: u32 = theme::TEXT;
 const GREY: u32 = 0x55_55_60;
-const ON: u32 = 0x2a_2a_36;
-const ACCENT: u32 = 0x5a_8a_f0;
+const ON: u32 = theme::SEL;
+const ACCENT: u32 = theme::ACCENT;
 
 const TOPS: [(Kind, &str); 3] = [(Kind::Text, "Text"), (Kind::TwoD, "2D"), (Kind::ThreeD, "3D (soon)")];
 
