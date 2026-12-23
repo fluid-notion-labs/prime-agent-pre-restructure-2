@@ -45,6 +45,23 @@ pub trait DataProvider {
     fn path(&self, n: NodeId) -> String;
     /// Changes when the data changes (renderer redraws).
     fn version(&self) -> u64;
+    /// Weight of a leaf, for area views. A node with children weighs the sum of
+    /// its children (see [`subtree_weight`]); this is only asked for leaves.
+    fn leaf_weight(&self, _n: NodeId) -> u64 {
+        1
+    }
+}
+
+/// Weight of `n`: its own `leaf_weight` when it has no children, else the sum of its children.
+pub fn subtree_weight<P: DataProvider>(provider: &P, n: NodeId) -> u64 {
+    let count = provider.child_count(n);
+    if count == 0 {
+        return provider.leaf_weight(n);
+    }
+    provider
+        .children(n, 0..count)
+        .into_iter()
+        .fold(0u64, |sum, child| sum.saturating_add(subtree_weight(provider, child)))
 }
 
 /// Points at a node; handed to the composer on Enter.
@@ -366,13 +383,24 @@ struct Entry {
 pub struct JsonProvider {
     root: Arc<Value>,
     table: Mutex<(Vec<Entry>, HashMap<Vec<usize>, u64>)>,
+    /// Non-negative numbers weigh their own value (sizes); everything else weighs 1.
+    number_weights: bool,
 }
 
 impl JsonProvider {
     pub fn new(value: Value) -> Self {
-        let p = Self { root: Arc::new(value), table: Mutex::new((Vec::new(), HashMap::new())) };
+        let p = Self {
+            root: Arc::new(value),
+            table: Mutex::new((Vec::new(), HashMap::new())),
+            number_weights: false,
+        };
         p.intern(Vec::new(), String::new());
         p
+    }
+
+    /// Like [`JsonProvider::new`], but a leaf number is its own weight (0 allowed).
+    pub fn with_number_weights(value: Value) -> Self {
+        Self { number_weights: true, ..Self::new(value) }
     }
 
     fn intern(&self, index_path: Vec<usize>, pointer: String) -> NodeId {
@@ -513,6 +541,15 @@ impl DataProvider for JsonProvider {
     fn version(&self) -> u64 {
         0
     }
+
+    fn leaf_weight(&self, n: NodeId) -> u64 {
+        match self.value(n) {
+            Value::Number(num) if self.number_weights => {
+                num.as_u64().unwrap_or_else(|| num.as_f64().map_or(0, |f| f.max(0.0) as u64))
+            }
+            _ => 1,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -647,5 +684,17 @@ mod tests {
         assert!(m.is_expanded(&[0]) && m.is_expanded(&[0, 0]));
         let labels: Vec<_> = m.flatten(0..9).into_iter().map(|r| r.label).collect();
         assert!(labels.contains(&"1: 20".to_string()));
+    }
+
+    #[test]
+    fn weights_sum_up_and_numbers_weigh_their_value_only_when_asked() {
+        let value = serde_json::json!({"a": {"x": 5, "y": 0}, "b": 7, "c": "s"});
+        let plain = JsonProvider::new(value.clone());
+        assert_eq!(subtree_weight(&plain, plain.root()), 4);
+        let sized = JsonProvider::with_number_weights(value);
+        let root = sized.root();
+        let kids = sized.children(root, 0..3);
+        let weights: Vec<u64> = kids.iter().map(|&k| subtree_weight(&sized, k)).collect();
+        assert_eq!(weights, vec![5, 7, 1]);
     }
 }
