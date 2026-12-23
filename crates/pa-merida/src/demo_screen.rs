@@ -64,7 +64,13 @@ impl DemoScreen {
             return;
         }
         let key = ev.keystroke.key.as_str();
-        if key == "escape" {
+        let treemap = match self.view(self.open) {
+            Some(DemoView::Treemap(treemap)) => Some(treemap.clone()),
+            _ => None,
+        };
+        // a zoomed treemap keeps esc for zooming out
+        if treemap.is_some_and(|tm| tm.update(cx, |t, cx| t.press(key, cx))) {
+        } else if key == "escape" {
             cx.emit(CloseDemo);
         } else {
             self.active_tree(cx).update(cx, |tree, cx| {
@@ -86,6 +92,7 @@ impl Render for DemoScreen {
         let content: gpui::AnyElement = match self.view(self.open).expect("the open demo is built") {
             DemoView::Tree(tree) => tree.clone().into_any_element(),
             DemoView::Spring(spring) => spring.clone().into_any_element(),
+            DemoView::Treemap(treemap) => treemap.clone().into_any_element(),
         };
         let status: SharedString = {
             let path = self.active_tree(cx).read(cx).model().reference().path;
