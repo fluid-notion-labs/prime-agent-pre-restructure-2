@@ -886,7 +886,6 @@ fn the_bar_is_painted_at_start_without_a_key_and_stays_with_a_demo_open_keeping_
     assert_eq!(painted_bar_buttons(cx), 3, "still painted after typing");
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(has(cx, "Group", "demo"));
-    cx.update(|window, _| for q in window.painted_quads().iter().filter(|q| q.bounds.size.width.0 > 1000.0) { eprintln!("QUAD {:?} {:?}", q.bounds, q.background); });
     assert_eq!(painted_bar_buttons(cx), 3, "painted with a demo open");
     cx.simulate_keystrokes("escape");
     assert_eq!(painted_bar_buttons(cx), 3, "painted after the demo closes");
