@@ -691,23 +691,24 @@ fn painted_caret_moves_with_the_cursor_and_hides_when_unfocused(cx: &mut TestApp
 }
 
 
-// ---- tree view (ctrl-alt-d demo list, text-only) ----
+// ---- demo screen (ctrl-alt-d, accordion of tree demos, text-only) ----
 
 fn tree_path(app: &App, cx: &mut VisualTestContext) -> String {
     app.window.read_with(cx, |a, cx| {
-        a.tree().expect("tree loaded").read(cx).model().reference().path
+        let demo = a.demo().expect("demo").read(cx);
+        demo.active_tree().expect("open tree").read(cx).model().reference().path
     })
 }
 
 fn load_tree(app: &App, cx: &mut VisualTestContext, value: Value) {
     app.window
-        .update(cx, |a, window, cx| a.load_tree("test tree", value, true, window, cx))
+        .update(cx, |a, window, cx| a.load_tree("test tree", value, window, cx))
         .expect("load_tree");
     cx.run_until_parked();
 }
 
 #[gpui::test]
-fn ctrl_alt_d_opens_the_demo_list_and_escape_closes_it_keeping_the_draft(cx: &mut TestAppContext) {
+fn ctrl_alt_d_opens_the_accordion_and_escape_closes_it_keeping_the_draft(cx: &mut TestAppContext) {
     let (app, cx) = open(cx);
     connect(&app, cx);
     let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
@@ -716,20 +717,41 @@ fn ctrl_alt_d_opens_the_demo_list_and_escape_closes_it_keeping_the_draft(cx: &mu
     });
     cx.simulate_input("abc");
     cx.simulate_keystrokes("ctrl-alt-d");
-    assert!(has(cx, "Tree", "demo list"), "tree: {:#?}", nodes(cx));
-    assert!(has(cx, "TreeItem", "$: {3}") || has(cx, "TreeItem", "$: {2}"), "tree: {:#?}", nodes(cx));
-    assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer must not be rendered in tree mode");
-    // typed keys go to the tree, not the draft
-    cx.simulate_keystrokes("down enter");
+    assert!(has(cx, "Group", "demo"), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "Button", "2D") && has(cx, "Button", "Others"));
+    assert!(has(cx, "Button", "3D - coming later"));
+    assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer not rendered in demo mode");
+    assert!(has(cx, "TreeItem", "1 sample.json: {13}") || has(cx, "TreeItem", "1 sample.json: {14}") || nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")), "tree: {:#?}", nodes(cx));
+    // esc in the body goes back to the headers, esc again closes
     cx.simulate_keystrokes("escape");
-    assert!(!has(cx, "Tree", "demo list"));
+    assert!(has(cx, "Group", "demo"));
+    cx.simulate_keystrokes("escape");
+    assert!(!has(cx, "Group", "demo"));
     cx.simulate_keystrokes("enter");
-    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()]);
-    // ctrl-alt-d again closes
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "draft survived");
+    // ctrl-alt-d toggles from anywhere
     cx.simulate_keystrokes("ctrl-alt-d");
-    assert!(has(cx, "Tree", "demo list"));
+    assert!(has(cx, "Group", "demo"));
     cx.simulate_keystrokes("ctrl-alt-d");
-    assert!(!has(cx, "Tree", "demo list"));
+    assert!(!has(cx, "Group", "demo"));
+}
+
+#[gpui::test]
+fn accordion_sections_toggle_one_at_a_time_and_3d_stays_blank(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    cx.simulate_keystrokes("ctrl-alt-d escape");
+    let section = |cx: &mut VisualTestContext| app.window.read_with(cx, |a, cx| a.demo().unwrap().read(cx).open_section());
+    assert_eq!(section(cx), Some(0), "2D starts open");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(section(cx), None, "enter closes the open section");
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(section(cx), None, "3D is not openable");
+    assert!(!nodes(cx).iter().any(|n| n.role == "TreeItem"), "3D shows nothing");
+    cx.simulate_keystrokes("down space");
+    assert_eq!(section(cx), Some(2), "space opens Others");
+    cx.simulate_keystrokes("escape up up enter");
+    assert_eq!(section(cx), Some(0), "opening 2D closes Others");
+    assert!(nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")));
 }
 
 #[gpui::test]

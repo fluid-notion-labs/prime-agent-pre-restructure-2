@@ -135,7 +135,7 @@ fn main() {
                         let mut app =
                             MeridaApp::new(state, devforge, sidebar, Box::new(sink), window, cx);
                         if let Some((path, value)) = tree {
-                            app.load_tree(&path, value, true, window, cx);
+                            app.load_tree(&path, value, window, cx);
                         }
                         app
                     })
