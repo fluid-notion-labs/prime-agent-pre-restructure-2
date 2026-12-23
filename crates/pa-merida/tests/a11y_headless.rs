@@ -794,3 +794,55 @@ fn a_million_element_array_stays_responsive(cx: &mut TestAppContext) {
     assert!(drawn > 0 && drawn < 200, "drawn rows: {drawn}");
     assert!(start.elapsed() < std::time::Duration::from_secs(3), "slow: {:?}", start.elapsed());
 }
+
+// ---- spring graph section (2D: spring graph, text tree stays the keyboard surface) ----
+
+fn spring_label(cx: &mut VisualTestContext) -> String {
+    nodes(cx)
+        .into_iter()
+        .find(|n| n.role == "Image" && n.label.starts_with("spring graph:"))
+        .expect("spring graph node")
+        .label
+}
+
+#[gpui::test]
+fn spring_graph_section_follows_the_text_tree_selection_and_keeps_the_draft(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&composer, RelayActionKind::Click), app);
+    });
+    cx.simulate_input("abc");
+    app.window
+        .update(cx, |a, window, cx| {
+            a.load_tree("t", serde_json::json!({"a": {"b": 1}, "c": 2}), window, cx)
+        })
+        .expect("load_tree");
+    cx.simulate_keystrokes("escape down down down enter");
+    assert_eq!(
+        spring_label(cx),
+        "spring graph: 4 nodes, 3 edges, selected $: {2}"
+    );
+    cx.simulate_keystrokes("down");
+    assert_eq!(tree_path(&app, cx), "/a");
+    assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected a: {1}");
+    cx.simulate_keystrokes("right down");
+    assert_eq!(spring_label(cx), "spring graph: 4 nodes, 3 edges, selected b: 1");
+    cx.simulate_keystrokes("escape escape enter");
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "draft survived");
+}
+
+#[gpui::test]
+fn spring_graph_collapses_a_big_array_to_300_nodes(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    let big: Vec<u32> = (0..1000).collect();
+    app.window
+        .update(cx, |a, window, cx| a.load_tree("t", serde_json::json!({"big": big}), window, cx))
+        .expect("load_tree");
+    cx.simulate_keystrokes("escape down down down enter down");
+    assert_eq!(
+        spring_label(cx),
+        "spring graph: 300 nodes, 299 edges, selected big: [1000]"
+    );
+}

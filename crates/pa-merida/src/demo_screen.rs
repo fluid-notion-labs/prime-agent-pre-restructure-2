@@ -10,7 +10,8 @@ use gpui::{
 };
 use serde_json::Value;
 
-use crate::tree_view::{demo_2d, demo_others, TreeView};
+use crate::spring_view::SpringView;
+use crate::tree_view::{demo_2d, demo_others, demo_sample, TreeView};
 
 const BG: u32 = 0x10_10_14;
 const TEXT: u32 = 0xd8_d8_df;
@@ -25,6 +26,8 @@ pub struct CloseDemo;
 struct Section {
     title: SharedString,
     tree: Option<Entity<TreeView>>,
+    /// Set for the spring graph section: it wraps `tree` as its text fallback.
+    spring: Option<Entity<SpringView>>,
 }
 
 pub struct DemoScreen {
@@ -43,17 +46,24 @@ impl EventEmitter<CloseDemo> for DemoScreen {}
 impl DemoScreen {
     /// `file`: a JSON value from `--tree`, shown in place of the 2D demos.
     pub fn new(file: Option<(String, Value)>, cx: &mut Context<Self>) -> Self {
+        let spring_value = file.as_ref().map_or_else(demo_sample, |(_, value)| value.clone());
         let (two_d_title, two_d) = match file {
             Some((path, value)) => (path, value),
             None => ("2D".to_owned(), demo_2d()),
         };
-        let two_d = cx.new(|cx| TreeView::new(&two_d_title, two_d, cx));
+                let two_d = cx.new(|cx| TreeView::new(&two_d_title, two_d, cx));
+        let spring = cx.new(|cx| SpringView::new("spring graph", spring_value, cx));
         let others = cx.new(|cx| TreeView::new("Others", demo_others(), cx));
         let mut screen = Self {
             sections: vec![
-                Section { title: "2D".into(), tree: Some(two_d) },
-                Section { title: "3D".into(), tree: None },
-                Section { title: "Others".into(), tree: Some(others) },
+                Section { title: "2D".into(), tree: Some(two_d), spring: None },
+                Section { title: "3D".into(), tree: None, spring: None },
+                Section { title: "Others".into(), tree: Some(others), spring: None },
+                Section {
+                    title: "2D: spring graph".into(),
+                    tree: Some(spring.read(cx).tree().clone()),
+                    spring: Some(spring),
+                },
             ],
             open: None,
             sel: 0,
@@ -155,8 +165,13 @@ impl Render for DemoScreen {
                 .child(SharedString::from(marker))
                 .child(label);
             body = body.child(header);
-            if let (true, Some(tree)) = (open, s.tree.clone()) {
-                body = body.child(div().flex_1().min_h_0().pl(px(12.0)).child(tree));
+            if open {
+                let content = div().flex_1().min_h_0().pl(px(12.0));
+                body = match (&s.spring, &s.tree) {
+                    (Some(spring), _) => body.child(content.child(spring.clone())),
+                    (None, Some(tree)) => body.child(content.child(tree.clone())),
+                    (None, None) => body,
+                };
             }
         }
         let status: SharedString = match self.active_tree() {

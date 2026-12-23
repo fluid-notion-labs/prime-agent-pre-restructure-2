@@ -189,7 +189,7 @@ pub fn demo_others() -> Value {
     };
     Value::Object(root)
 }
-fn demo_sample() -> Value {
+pub fn demo_sample() -> Value {
     serde_json::from_str(include_str!("../fixtures/tree/sample.json")).unwrap_or(Value::Null)
 }
 
