@@ -108,9 +108,8 @@ impl SettingsMenu {
             })
             .when(!kb_sel, |d| d.border_l_2().border_color(rgb(0_u32)))
             .hover(|style| style.bg(rgb(ITEM_HOVER)))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.open = false;
-                cx.notify();
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.close_keyboard(window, cx);
             }))
             .child(label)
     }
@@ -158,10 +157,15 @@ impl Render for SettingsMenu {
                     .focus_visible(|style| style.border_color(rgb(FOCUS_RING)))
                     .border_1()
                     .border_color(rgb(0))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.open = !this.open;
-                        this.selected = 0;
-                        cx.notify();
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        if this.open {
+                            this.close_keyboard(window, cx);
+                        } else {
+                            this.open = true;
+                            this.selected = 0;
+                            window.focus(&this.focus_handle, cx);
+                            cx.notify();
+                        }
                     }))
                     .child(Self::hamburger()),
             )

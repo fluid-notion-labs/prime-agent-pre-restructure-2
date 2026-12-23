@@ -623,3 +623,29 @@ fn cursor_motion_keys_notify_the_composer(cx: &mut TestAppContext) {
     assert!(silent.is_empty(), "keys that left the caret undrawn: {silent:?}");
 }
 
+/// Closing the settings menu with the mouse must give typing back to the
+/// composer (the caret and the keys both live there).
+#[gpui::test]
+fn closing_the_menu_with_the_mouse_returns_typing_to_the_composer(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    cx.simulate_keystrokes("ctrl-,");
+    let button = find(&nodes(cx), "Button", "Settings menu, open").expect("open menu button");
+    dispatch_actions(
+        app.window,
+        &[RelayAction {
+            node_id: Some(button.id),
+            kind: RelayActionKind::Click,
+            key: None,
+            key_action: None,
+        }],
+        cx,
+    )
+    .expect("dispatch");
+    assert!(has(cx, "Button", "Settings menu"), "menu should be closed");
+    for key in ["h", "i", "enter"] {
+        press(&app, cx, key);
+    }
+    assert_eq!(*app.sent.borrow(), vec!["hi".to_owned()]);
+}
+
