@@ -30,6 +30,7 @@ pub mod spring_view;
 pub mod status_bar;
 pub mod task_item;
 pub mod tasks_panel;
+pub mod theme;
 pub mod transcript;
 pub mod transcript_view;
 pub mod tree_model;
