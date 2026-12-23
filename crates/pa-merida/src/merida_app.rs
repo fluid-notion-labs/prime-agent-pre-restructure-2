@@ -12,6 +12,7 @@ use crate::status_bar::StatusBar;
 use crate::tasks_panel::TasksPanel;
 use crate::transcript_view::TranscriptView;
 use crate::model_chooser_view::ModelChooserView;
+use crate::demo_bar::{BarEvent, DemoBar};
 use crate::demo_screen::{CloseDemo, DemoScreen};
 use crate::tree_view::{experimental_key, ExperimentalAction};
 use crate::view_picker::ViewPicker;
@@ -39,10 +40,14 @@ pub struct MeridaApp {
     demo: Option<Entity<DemoScreen>>,
     /// Focus rule: while true the demo screen owns focus and the composer is not rendered.
     demo_open: bool,
+    demo_bar: Entity<DemoBar>,
 }
 
 impl Render for MeridaApp {
     fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let section = self.demo.as_ref().and_then(|d| d.read(cx).open_section());
+        let demo_open = self.demo_open;
+        self.demo_bar.update(cx, |bar, cx| bar.sync(demo_open, section, cx));
         let mode = self.state.read(cx).mode();
         let loading_hint = self.state.read(cx).loading_hint();
 
@@ -146,12 +151,23 @@ impl Render for MeridaApp {
         div()
             .size_full()
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                if let Some(ExperimentalAction::ToggleTree) = experimental_key(&ev.keystroke) {
-                    this.toggle_demo(window, cx);
-                    cx.stop_propagation();
+                match experimental_key(&ev.keystroke) {
+                    Some(ExperimentalAction::ToggleTree) => {
+                        this.toggle_demo(window, cx);
+                        cx.stop_propagation();
+                    }
+                    Some(ExperimentalAction::FocusDemoBar) => {
+                        let first = this.demo_bar.focus_handle(cx);
+                        window.focus(&first, cx);
+                        cx.stop_propagation();
+                    }
+                    None => {}
                 }
             }))
-            .child(body)
+            .flex()
+            .flex_col()
+            .child(self.demo_bar.clone())
+            .child(div().flex_1().min_h_0().child(body))
     }
 }
 
@@ -188,6 +204,16 @@ impl MeridaApp {
         })
         .detach();
         demo
+    }
+
+    fn show_demo_section(&mut self, section: usize, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        if self.demo.is_none() {
+            self.demo = Some(self.new_demo(None, window, cx));
+        }
+        if let Some(demo) = &self.demo {
+            demo.update(cx, |d, cx| d.show_section(section, cx));
+        }
+        self.set_demo_open(true, window, cx);
     }
 
     fn toggle_demo(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
@@ -230,6 +256,16 @@ impl MeridaApp {
         let view_picker = cx.new(|_| ViewPicker::new(state.clone()));
         let model_chooser = cx.new(|_| ModelChooserView::new(state.clone()));
         window.focus(&composer.focus_handle(cx), cx);
+        let demo_bar = cx.new(DemoBar::new);
+        cx.subscribe_in(&demo_bar, window, |this, _, event: &BarEvent, window, cx| match event {
+            BarEvent::Show(section) => this.show_demo_section(*section, window, cx),
+            BarEvent::Hide => this.set_demo_open(false, window, cx),
+            BarEvent::Leave => {
+                let open = this.demo_open;
+                this.set_demo_open(open, window, cx);
+            }
+        })
+        .detach();
         // gpui hides the mouse pointer on typing and does not always bring it back.
         cx.set_cursor_hide_mode(gpui::CursorHideMode::Never);
         Self {
@@ -245,6 +281,7 @@ impl MeridaApp {
             model_chooser,
             demo: None,
             demo_open: false,
+            demo_bar,
         }
     }
 }

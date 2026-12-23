@@ -56,7 +56,7 @@ impl DemoScreen {
         let others = cx.new(|cx| TreeView::new("Others", demo_others(), cx));
         let mut screen = Self {
             sections: vec![
-                Section { title: "2D".into(), tree: Some(two_d), spring: None },
+                Section { title: "Tree demos".into(), tree: Some(two_d), spring: None },
                 Section { title: "3D".into(), tree: None, spring: None },
                 Section { title: "Others".into(), tree: Some(others), spring: None },
                 Section {
@@ -85,6 +85,16 @@ impl DemoScreen {
     /// Tree of the open section.
     pub fn active_tree(&self) -> Option<&Entity<TreeView>> {
         self.open.and_then(|i| self.sections[i].tree.as_ref())
+    }
+
+    /// Open section `i` and move into its body (used by the demo bar).
+    pub fn show_section(&mut self, i: usize, cx: &mut Context<Self>) {
+        if self.sections[i].tree.is_some() {
+            self.open = Some(i);
+            self.sel = i;
+            self.in_body = true;
+            cx.notify();
+        }
     }
 
     fn toggle(&mut self, i: usize) {
