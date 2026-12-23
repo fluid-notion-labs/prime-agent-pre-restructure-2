@@ -18,6 +18,7 @@ pub mod devforge_panel;
 pub mod editing;
 pub mod facet_indicator;
 pub mod keymap;
+pub mod md_view;
 pub mod merida_app;
 pub mod model_chooser;
 pub mod model_chooser_view;
