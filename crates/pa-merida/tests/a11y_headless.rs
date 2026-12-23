@@ -573,3 +573,19 @@ fn alt_m_again_closes_the_chooser(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("alt-m");
     assert!(!has(cx, "Group", "model-chooser"));
 }
+
+#[gpui::test]
+fn tasklist_mode_ignores_draft_editing_keys(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    let composer = find(&nodes(cx), "TextInput", "Message").expect("composer node");
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&composer, RelayActionKind::Click), app);
+    });
+    cx.simulate_input("abc");
+    cx.simulate_keystrokes("ctrl-t backspace backspace left");
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("enter");
+
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()]);
+}

@@ -229,6 +229,10 @@ impl Composer {
                 }
                 cx.notify();
             }
+            // Tasklist keeps the composer focused but hidden: its draft must not
+            // move or change. Esc (exit) and page scrolling stay live below.
+            _ if self.state.read(cx).mode() == AppMode::Tasklist
+                && !matches!(key, "escape" | "pageup" | "pagedown") => {}
             // ── normal chat key routing ───────────────────────────────────────────
             // gap-5: ctrl-, opens/closes the settings menu (Other tier; standard shortcut)
             "," if ctrl => {
