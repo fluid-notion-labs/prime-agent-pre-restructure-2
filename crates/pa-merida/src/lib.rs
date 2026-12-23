@@ -35,6 +35,7 @@ pub mod transcript;
 pub mod transcript_view;
 pub mod tree_model;
 pub mod treemap;
+pub mod treemap_view;
 pub mod tree_view;
 pub mod view_picker;
 // Seam for the diagram and 3D views; consumers land in later branches.

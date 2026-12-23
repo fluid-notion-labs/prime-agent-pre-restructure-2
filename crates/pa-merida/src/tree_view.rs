@@ -10,7 +10,7 @@ use gpui::{
 use gpui::accesskit::Role;
 use serde_json::Value;
 
-use crate::tree_model::{JsonProvider, Key, TreeModel};
+use crate::tree_model::{JsonProvider, Key, NodeId, TreeModel};
 
 const BG: u32 = 0x10_10_14;
 const TEXT: u32 = 0xd8_d8_df;
@@ -46,8 +46,13 @@ pub struct TreeView {
 }
 
 impl TreeView {
-    pub fn new(title: &str, value: Value, _cx: &mut Context<Self>) -> Self {
-        let mut model = TreeModel::new(JsonProvider::new(value));
+    pub fn new(title: &str, value: Value, cx: &mut Context<Self>) -> Self {
+        Self::with_provider(title, JsonProvider::new(value), cx)
+    }
+
+    /// Same as [`TreeView::new`] over a provider you built (e.g. one with number weights).
+    pub fn with_provider(title: &str, provider: JsonProvider, _cx: &mut Context<Self>) -> Self {
+        let mut model = TreeModel::new(provider);
         model.expand(&[]);
         Self {
             title: title.to_owned().into(),
@@ -58,6 +63,17 @@ impl TreeView {
 
     pub fn model(&self) -> &TreeModel<JsonProvider> {
         &self.model
+    }
+
+    /// Select `id` (expanding its ancestors) and scroll it into view.
+    pub fn select(&mut self, id: NodeId, cx: &mut Context<Self>) -> bool {
+        let found = self.model.jump(id);
+        if found {
+            let row = self.model.row_index(self.model.selection());
+            self.scroll.scroll_to_item(row, ScrollStrategy::Center);
+            cx.notify();
+        }
+        found
     }
 
     /// Apply a key name (gpui key string). Returns whether it was handled.

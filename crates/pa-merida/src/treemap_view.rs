@@ -1,0 +1,405 @@
+//! 2D treemap view of a weighted tree: cells sized by weight, painted as
+//! plain divs. The text [`TreeView`] stays on the left and is the source of
+//! truth (selection, keyboard, accessibility tree); each visible cell is also
+//! an accessibility node with its name, size and share. Layout is `treemap`.
+
+use gpui::accesskit::Role;
+use gpui::prelude::*;
+use gpui::{div, px, relative, rgb, ClickEvent, Context, Entity, Render, SharedString, Window};
+use serde_json::{Map, Value};
+
+use crate::tree_model::{subtree_weight, DataProvider, JsonProvider, NodeId};
+use crate::tree_view::TreeView;
+use crate::treemap::{layout_nested, neighbor, Algo, Cell, Dir, Options, Rect};
+
+/// Logical layout size; cells are drawn as fractions of the real area.
+const LAYOUT_W: f64 = 1000.0;
+const LAYOUT_H: f64 = 600.0;
+/// Most cells drawn; the rest fold into a `+N` cell.
+pub const CELL_CAP: usize = 200;
+/// Cells smaller than this (logical units squared, 0.05% of the area) fold too.
+const MIN_AREA: f64 = 300.0;
+const DAMPEN: f64 = 0.5;
+/// Most directory entries the demo dataset reads in total.
+const ENTRY_BUDGET: usize = 3000;
+
+const BG: u32 = 0x10_10_14;
+const TEXT: u32 = 0xd8_d8_df;
+const DIM: u32 = 0x9a_9a_a5;
+const ACCENT: u32 = 0x5a_8a_f0;
+const FOLDED: u32 = 0x2a_2a_30;
+const PALETTE: [u32; 6] = [
+    0x3a_5a_80, 0x4a_6a_50, 0x7a_5a_3a, 0x6a_4a_7a, 0x3a_7a_7a, 0x7a_4a_4a,
+];
+
+pub struct TreemapView {
+    tree: Entity<TreeView>,
+    /// Zoom stack: nodes drilled into, outermost first. Empty = the root.
+    zoom: Vec<NodeId>,
+    algo: Algo,
+    dampened: bool,
+    cells: Vec<Cell<NodeId>>,
+}
+
+impl TreemapView {
+    /// `value`: JSON whose leaf numbers are the weights (e.g. file sizes).
+    pub fn new(title: &str, value: Value, cx: &mut Context<Self>) -> Self {
+        let tree = cx
+            .new(|cx| TreeView::with_provider(title, JsonProvider::with_number_weights(value), cx));
+        cx.observe(&tree, |_, _, cx| cx.notify()).detach();
+        let mut view = Self {
+            tree,
+            zoom: Vec::new(),
+            algo: Algo::Squarify,
+            dampened: false,
+            cells: Vec::new(),
+        };
+        view.relayout(cx);
+        view.ensure_selection(cx);
+        view
+    }
+
+    pub fn tree(&self) -> &Entity<TreeView> {
+        &self.tree
+    }
+
+    pub fn cells(&self) -> &[Cell<NodeId>] {
+        &self.cells
+    }
+
+    pub fn algo(&self) -> Algo {
+        self.algo
+    }
+
+    fn options(&self) -> Options {
+        Options {
+            algo: self.algo,
+            inset: 0.0,
+            dampen: if self.dampened { DAMPEN } else { 0.0 },
+            min_area: MIN_AREA,
+            max_cells: CELL_CAP,
+            max_depth: 1,
+        }
+    }
+
+    fn relayout(&mut self, cx: &Context<Self>) {
+        let options = self.options();
+        let provider = self.tree.read(cx).model().provider();
+        let focus = self.zoom.last().copied().unwrap_or_else(|| provider.root());
+        let mut kids = |n: &NodeId| -> Vec<(NodeId, u64)> {
+            let count = provider.child_count(*n);
+            provider
+                .children(*n, 0..count)
+                .into_iter()
+                .map(|child| (child, subtree_weight(provider, child)))
+                .collect()
+        };
+        self.cells = layout_nested(
+            Rect::new(0.0, 0.0, LAYOUT_W, LAYOUT_H),
+            focus,
+            &mut kids,
+            &options,
+        );
+    }
+
+    fn selected_id(&self, cx: &Context<Self>) -> NodeId {
+        self.tree.read(cx).model().reference().id
+    }
+
+    fn select(&self, id: NodeId, cx: &mut Context<Self>) {
+        self.tree.update(cx, |tree, cx| tree.select(id, cx));
+    }
+
+    /// Cell index of the tree selection, if it is a drawn cell.
+    pub fn selected(&self, cx: &Context<Self>) -> Option<usize> {
+        let id = self.selected_id(cx);
+        self.cells.iter().position(|c| c.key == Some(id))
+    }
+
+    fn ensure_selection(&self, cx: &mut Context<Self>) {
+        if self.selected(cx).is_none() {
+            if let Some(id) = self.cells.iter().find_map(|c| c.key) {
+                self.select(id, cx);
+            }
+        }
+    }
+
+    fn step(&self, dir: Dir, cx: &mut Context<Self>) {
+        let items: Vec<&Cell<NodeId>> = self.cells.iter().filter(|c| c.key.is_some()).collect();
+        let rects: Vec<Rect> = items.iter().map(|c| c.rect).collect();
+        let from = self.selected_id(cx);
+        let Some(at) = items.iter().position(|c| c.key == Some(from)) else {
+            return self.ensure_selection(cx);
+        };
+        if let Some(id) = neighbor(&rects, at, dir).and_then(|j| items[j].key) {
+            self.select(id, cx);
+        }
+    }
+
+    fn drill_in(&mut self, cx: &mut Context<Self>) {
+        let id = self.selected_id(cx);
+        if self.selected(cx).is_some() && self.tree.read(cx).model().provider().child_count(id) > 0
+        {
+            self.zoom.push(id);
+            self.relayout(cx);
+            self.ensure_selection(cx);
+        }
+    }
+
+    fn zoom_out(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(from) = self.zoom.pop() else {
+            return false;
+        };
+        self.relayout(cx);
+        self.select(from, cx);
+        true
+    }
+
+    /// Apply a key name (gpui key string). Returns whether it was handled.
+    pub fn press(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let handled = match key {
+            "left" => self.step_with(Dir::Left, cx),
+            "right" => self.step_with(Dir::Right, cx),
+            "up" => self.step_with(Dir::Up, cx),
+            "down" => self.step_with(Dir::Down, cx),
+            "home" | "end" => {
+                let mut ids = self.cells.iter().filter_map(|c| c.key);
+                let id = if key == "home" {
+                    ids.next()
+                } else {
+                    ids.last()
+                };
+                if let Some(id) = id {
+                    self.select(id, cx);
+                }
+                true
+            }
+            "enter" => {
+                self.drill_in(cx);
+                true
+            }
+            "escape" | "backspace" => self.zoom_out(cx),
+            "s" => {
+                self.algo = match self.algo {
+                    Algo::Squarify => Algo::SliceDice,
+                    Algo::SliceDice => Algo::Squarify,
+                };
+                self.relayout(cx);
+                true
+            }
+            "d" => {
+                self.dampened = !self.dampened;
+                self.relayout(cx);
+                true
+            }
+            _ => false,
+        };
+        if handled {
+            cx.notify();
+        }
+        handled
+    }
+
+    fn step_with(&mut self, dir: Dir, cx: &mut Context<Self>) -> bool {
+        self.step(dir, cx);
+        true
+    }
+
+    fn click(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.cells[index].key else {
+            return;
+        };
+        if self.selected_id(cx) == id {
+            self.drill_in(cx);
+        } else {
+            self.select(id, cx);
+        }
+        cx.notify();
+    }
+}
+
+/// 1234 -> "1.2K", 3_500_000 -> "3.5M"; small numbers as they are.
+pub fn short_size(n: u64) -> String {
+    match n {
+        0..=999 => n.to_string(),
+        1_000..=999_999 => format!("{:.1}K", n as f64 / 1e3),
+        1_000_000..=999_999_999 => format!("{:.1}M", n as f64 / 1e6),
+        _ => format!("{:.1}G", n as f64 / 1e9),
+    }
+}
+
+impl Render for TreemapView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.selected(cx);
+        let total: u64 = self
+            .cells
+            .iter()
+            .fold(0u64, |s, c| s.saturating_add(c.weight));
+        let tree = self.tree.read(cx);
+        let provider = tree.model().provider();
+        let focus = self.zoom.last().copied().unwrap_or_else(|| provider.root());
+        let algo = match self.algo {
+            Algo::Squarify => "squarified",
+            Algo::SliceDice => "slice-dice",
+        };
+        let aria: SharedString = format!(
+            "treemap {}: {} cells, {algo}",
+            provider.path(focus),
+            self.cells.len()
+        )
+        .into();
+        let mut plot = div()
+            .id("treemap-plot")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .m(px(4.0));
+        for (i, cell) in self.cells.iter().enumerate() {
+            let share = if total > 0 {
+                cell.weight as f64 * 100.0 / total as f64
+            } else {
+                0.0
+            };
+            let size = short_size(cell.weight);
+            let (name, fill, drillable) = match cell.key {
+                Some(id) => {
+                    let label = provider.node(id).label;
+                    let name = label.split(": ").next().unwrap_or(&label).to_owned();
+                    (
+                        name,
+                        PALETTE[i % PALETTE.len()],
+                        provider.child_count(id) > 0,
+                    )
+                }
+                None => (format!("+{}", cell.folded), FOLDED, false),
+            };
+            let aria_label = if cell.key.is_some() {
+                format!("{name}, size {size}, {share:.1}%")
+            } else {
+                format!("{name} more, size {size}, {share:.1}%")
+            };
+            let r = cell.rect;
+            let on = selected == Some(i);
+            let text = if drillable {
+                format!("{name} ▸")
+            } else {
+                name
+            };
+            let inner = div()
+                .size_full()
+                .overflow_hidden()
+                .px(px(4.0))
+                .py(px(2.0))
+                .border_2()
+                .border_color(rgb(if on { ACCENT } else { fill }))
+                .bg(rgb(fill))
+                .text_size(px(12.0))
+                .text_color(rgb(TEXT))
+                .child(div().whitespace_nowrap().child(SharedString::from(text)))
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .text_color(rgb(DIM))
+                        .child(SharedString::from(size)),
+                );
+            plot = plot.child(
+                div()
+                    .id(SharedString::from(format!("treemap-cell-{i}")))
+                    .role(Role::ListItem)
+                    .aria_label(SharedString::from(aria_label))
+                    .aria_selected(on)
+                    .absolute()
+                    .left(relative((r.x / LAYOUT_W) as f32))
+                    .top(relative((r.y / LAYOUT_H) as f32))
+                    .w(relative((r.w / LAYOUT_W) as f32))
+                    .h(relative((r.h / LAYOUT_H) as f32))
+                    .p(px(1.0))
+                    .when(cell.key.is_some(), |d| {
+                        d.cursor_pointer().on_click(cx.listener(
+                            move |this, _: &ClickEvent, _w, cx| {
+                                this.click(i, cx);
+                            },
+                        ))
+                    })
+                    .child(inner),
+            );
+        }
+        div()
+            .id("treemap-view")
+            .size_full()
+            .flex()
+            .flex_row()
+            .bg(rgb(BG))
+            .child(div().w(px(320.0)).h_full().child(self.tree.clone()))
+            .child(
+                div()
+                    .id("treemap")
+                    .role(Role::Group)
+                    .aria_label(aria)
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .text_color(rgb(DIM))
+                    .child(
+                        div()
+                            .px(px(8.0))
+                            .py(px(4.0))
+                            .text_size(px(12.0))
+                            .child("arrows move - enter drill in - esc/backspace out - s: squarify/slice-dice - d: dampen"),
+                    )
+                    .child(plot),
+            )
+    }
+}
+
+/// File sizes of the working directory, three levels deep: directories are
+/// objects, files are their byte size. Reads at most `ENTRY_BUDGET` entries. Skips VCS and build dirs and symlinks.
+pub fn demo_dir_sizes() -> Value {
+    fn walk(dir: &std::path::Path, depth: usize, budget: &mut usize) -> Value {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .map(|rd| rd.filter_map(Result::ok).collect())
+            .unwrap_or_default();
+        names.sort_by_key(std::fs::DirEntry::file_name);
+        let mut out = Map::new();
+        for entry in names.into_iter().take(200) {
+            if *budget == 0 {
+                break;
+            }
+            *budget -= 1;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_symlink()
+                || matches!(
+                    name.as_str(),
+                    ".git" | "target" | "node_modules" | ".workspaces" | ".jj"
+                )
+            {
+                continue;
+            }
+            if kind.is_dir() && depth > 0 {
+                out.insert(name, walk(&entry.path(), depth - 1, budget));
+            } else if kind.is_file() {
+                let size = entry.metadata().map_or(0, |m| m.len());
+                out.insert(name, Value::from(size));
+            }
+        }
+        Value::Object(out)
+    }
+    walk(std::path::Path::new("."), 3, &mut { ENTRY_BUDGET })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_read_short() {
+        assert_eq!(
+            [0, 999, 1_234, 3_500_000, 7_000_000_000].map(short_size),
+            ["0", "999", "1.2K", "3.5M", "7.0G"].map(str::to_owned)
+        );
+    }
+}

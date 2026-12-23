@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use crate::spring_view::SpringView;
 use crate::tree_view::TreeView;
+use crate::treemap_view::{demo_dir_sizes, TreemapView};
 
 /// A JSON value from `--tree <file>` (title, value), shown in place of the sample data.
 pub type TreeFile = Option<(String, Value)>;
@@ -15,6 +16,7 @@ pub enum DemoId {
     Text,
     Tree,
     Spring,
+    Treemap,
     Others,
 }
 
@@ -37,6 +39,7 @@ pub const DEMOS: &[DemoDef] = &[
     DemoDef { id: DemoId::Text, label: "Text", kind: Kind::Text, build: build_text },
     DemoDef { id: DemoId::Tree, label: "tree", kind: Kind::TwoD, build: build_tree },
     DemoDef { id: DemoId::Spring, label: "spring graph", kind: Kind::TwoD, build: build_spring },
+    DemoDef { id: DemoId::Treemap, label: "treemap", kind: Kind::TwoD, build: build_treemap },
     DemoDef { id: DemoId::Others, label: "others", kind: Kind::TwoD, build: build_others },
 ];
 
@@ -61,6 +64,8 @@ pub enum DemoView {
     Tree(Entity<TreeView>),
     /// A drawn graph wrapping its text tree.
     Spring(Entity<SpringView>),
+    /// A drawn treemap wrapping its text tree.
+    Treemap(Entity<TreemapView>),
 }
 
 impl DemoView {
@@ -68,6 +73,7 @@ impl DemoView {
         match self {
             Self::Tree(tree) => tree.clone(),
             Self::Spring(spring) => spring.read(cx).tree().clone(),
+            Self::Treemap(treemap) => treemap.read(cx).tree().clone(),
         }
     }
 }
@@ -89,6 +95,10 @@ fn build_tree(file: &TreeFile, cx: &mut App) -> DemoView {
 fn build_spring(file: &TreeFile, cx: &mut App) -> DemoView {
     let (_, value) = file_or(file, "spring graph", demo_sample);
     DemoView::Spring(cx.new(|cx| SpringView::new("spring graph", value, cx)))
+}
+
+fn build_treemap(_file: &TreeFile, cx: &mut App) -> DemoView {
+    DemoView::Treemap(cx.new(|cx| TreemapView::new("treemap: working dir sizes", demo_dir_sizes(), cx)))
 }
 
 fn build_others(_file: &TreeFile, cx: &mut App) -> DemoView {

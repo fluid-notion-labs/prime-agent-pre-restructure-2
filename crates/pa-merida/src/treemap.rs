@@ -29,7 +29,12 @@ impl Rect {
     pub fn inset(&self, d: f64) -> Rect {
         let w = (self.w - 2.0 * d).max(0.0);
         let h = (self.h - 2.0 * d).max(0.0);
-        Rect::new(self.x + (self.w - w) / 2.0, self.y + (self.h - h) / 2.0, w, h)
+        Rect::new(
+            self.x + (self.w - w) / 2.0,
+            self.y + (self.h - h) / 2.0,
+            w,
+            h,
+        )
     }
 }
 
@@ -137,7 +142,11 @@ pub fn squarify(weights: &[f64], rect: Rect) -> Vec<Rect> {
             let col = if last_row { left.w } else { sum / left.h };
             let mut y = left.y;
             for (k, &idx) in order[i..j].iter().enumerate() {
-                let h = if k == j - i - 1 { left.y + left.h - y } else { area[idx] / col };
+                let h = if k == j - i - 1 {
+                    left.y + left.h - y
+                } else {
+                    area[idx] / col
+                };
                 out[idx] = Rect::new(left.x, y, col, h);
                 y += h;
             }
@@ -146,7 +155,11 @@ pub fn squarify(weights: &[f64], rect: Rect) -> Vec<Rect> {
             let row = if last_row { left.h } else { sum / left.w };
             let mut x = left.x;
             for (k, &idx) in order[i..j].iter().enumerate() {
-                let w = if k == j - i - 1 { left.x + left.w - x } else { area[idx] / row };
+                let w = if k == j - i - 1 {
+                    left.x + left.w - x
+                } else {
+                    area[idx] / row
+                };
                 out[idx] = Rect::new(x, left.y, w, row);
                 x += w;
             }
@@ -164,14 +177,22 @@ pub fn slice_dice(weights: &[f64], rect: Rect, axis: Axis) -> Vec<Rect> {
     let mut cursor = 0.0;
     (0..n)
         .map(|i| {
-            let share = if rect.area() > 0.0 { area[i] / rect.area() } else { 1.0 / n as f64 };
+            let share = if rect.area() > 0.0 {
+                area[i] / rect.area()
+            } else {
+                1.0 / n as f64
+            };
             let (start, len) = match axis {
                 Axis::X => (rect.x, rect.w),
                 Axis::Y => (rect.y, rect.h),
             };
             let from = start + cursor * len;
             cursor += share;
-            let to = if i == n - 1 { start + len } else { start + cursor * len };
+            let to = if i == n - 1 {
+                start + len
+            } else {
+                start + cursor * len
+            };
             match axis {
                 Axis::X => Rect::new(from, rect.y, to - from, rect.h),
                 Axis::Y => Rect::new(rect.x, from, rect.w, to - from),
@@ -199,7 +220,10 @@ pub fn layout_level(weights: &[u64], rect: Rect, opts: &Options, axis: Axis) -> 
     let order = sorted_desc(&exact);
     let share = areas(&exact, rect.area());
     let cap = opts.max_cells.max(1);
-    let big = order.iter().take_while(|&&i| share[i] >= opts.min_area).count();
+    let big = order
+        .iter()
+        .take_while(|&&i| share[i] >= opts.min_area)
+        .count();
     let mut keep = n.min(cap).min(big);
     if keep < n {
         keep = keep.min(cap - 1);
@@ -211,7 +235,10 @@ pub fn layout_level(weights: &[u64], rect: Rect, opts: &Options, axis: Axis) -> 
     let mut slots: Vec<Slot> = kept.iter().map(|&i| Slot::Item(i)).collect();
     let mut ws: Vec<f64> = kept.iter().map(|&i| exact[i]).collect();
     if !tail.is_empty() {
-        slots.push(Slot::More { count: tail.len(), weight: more_weight });
+        slots.push(Slot::More {
+            count: tail.len(),
+            weight: more_weight,
+        });
         ws.push(more_weight as f64);
     }
     let ws = dampened(&ws, opts.dampen);
@@ -219,7 +246,11 @@ pub fn layout_level(weights: &[u64], rect: Rect, opts: &Options, axis: Axis) -> 
         Algo::Squarify => squarify(&ws, rect),
         Algo::SliceDice => slice_dice(&ws, rect, axis),
     };
-    slots.into_iter().zip(rects).map(|(slot, rect)| Placed { slot, rect }).collect()
+    slots
+        .into_iter()
+        .zip(rects)
+        .map(|(slot, rect)| Placed { slot, rect })
+        .collect()
 }
 
 /// A cell of a nested layout.
@@ -261,9 +292,16 @@ pub fn layout_nested<K: Clone>(
         }
         let axis = if depth % 2 == 0 { Axis::X } else { Axis::Y };
         let room = cells.len();
-        let budget = Options { max_cells: opts.max_cells.saturating_sub(room).max(1), ..*opts };
+        let budget = Options {
+            max_cells: opts.max_cells.saturating_sub(room).max(1),
+            ..*opts
+        };
         let weights: Vec<u64> = children.iter().map(|c| c.1).collect();
-        let inner = if parent.is_some() { area.inset(opts.inset) } else { area };
+        let inner = if parent.is_some() {
+            area.inset(opts.inset)
+        } else {
+            area
+        };
         if let Some(p) = parent {
             cells[p].opened = true;
         }
@@ -272,11 +310,27 @@ pub fn layout_nested<K: Clone>(
             match placed.slot {
                 Slot::Item(i) => {
                     let (child, weight) = children[i].clone();
-                    cells.push(Cell { key: Some(child.clone()), rect: placed.rect, depth: depth + 1, weight, folded: 0, parent, opened: false });
+                    cells.push(Cell {
+                        key: Some(child.clone()),
+                        rect: placed.rect,
+                        depth: depth + 1,
+                        weight,
+                        folded: 0,
+                        parent,
+                        opened: false,
+                    });
                     queue.push_back((child, placed.rect, depth + 1, Some(index)));
                 }
                 Slot::More { count, weight } => {
-                    cells.push(Cell { key: None, rect: placed.rect, depth: depth + 1, weight, folded: count, parent, opened: false });
+                    cells.push(Cell {
+                        key: None,
+                        rect: placed.rect,
+                        depth: depth + 1,
+                        weight,
+                        folded: count,
+                        parent,
+                        opened: false,
+                    });
                 }
             }
         }
@@ -328,7 +382,9 @@ mod tests {
         let mut s = seed;
         (0..n)
             .map(|_| {
-                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                s = s
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 (s >> 40) % 1000
             })
             .collect()
@@ -337,15 +393,29 @@ mod tests {
     fn overlap(a: &Rect, b: &Rect) -> f64 {
         let w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
         let h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
-        if w > 1e-9 && h > 1e-9 { w * h } else { 0.0 }
+        if w > 1e-9 && h > 1e-9 {
+            w * h
+        } else {
+            0.0
+        }
     }
 
     fn assert_tiles(rects: &[Rect], parent: Rect) {
         let sum: f64 = rects.iter().map(Rect::area).sum();
-        assert!((sum - parent.area()).abs() <= EPS * parent.area().max(1.0), "area {sum} vs {}", parent.area());
+        assert!(
+            (sum - parent.area()).abs() <= EPS * parent.area().max(1.0),
+            "area {sum} vs {}",
+            parent.area()
+        );
         for r in rects {
-            assert!(r.x >= parent.x - EPS && r.y >= parent.y - EPS, "{r:?} outside");
-            assert!(r.x + r.w <= parent.x + parent.w + EPS && r.y + r.h <= parent.y + parent.h + EPS, "{r:?} outside");
+            assert!(
+                r.x >= parent.x - EPS && r.y >= parent.y - EPS,
+                "{r:?} outside"
+            );
+            assert!(
+                r.x + r.w <= parent.x + parent.w + EPS && r.y + r.h <= parent.y + parent.h + EPS,
+                "{r:?} outside"
+            );
         }
         for (i, a) in rects.iter().enumerate() {
             for b in &rects[i + 1..] {
@@ -355,16 +425,30 @@ mod tests {
     }
 
     fn worst_ratio(rects: &[Rect]) -> f64 {
-        rects.iter().filter(|r| r.area() > 0.0).map(|r| (r.w / r.h).max(r.h / r.w)).fold(1.0, f64::max)
+        rects
+            .iter()
+            .filter(|r| r.area() > 0.0)
+            .map(|r| (r.w / r.h).max(r.h / r.w))
+            .fold(1.0, f64::max)
     }
 
     fn opts() -> Options {
-        Options { algo: Algo::Squarify, inset: 0.0, dampen: 0.0, min_area: 0.0, max_cells: usize::MAX, max_depth: 1 }
+        Options {
+            algo: Algo::Squarify,
+            inset: 0.0,
+            dampen: 0.0,
+            min_area: 0.0,
+            max_cells: usize::MAX,
+            max_depth: 1,
+        }
     }
 
     #[test]
     fn the_bruls_example_lays_out_to_known_rects() {
-        let rects = squarify(&[6.0, 6.0, 4.0, 3.0, 2.0, 2.0, 1.0], Rect::new(0.0, 0.0, 6.0, 4.0));
+        let rects = squarify(
+            &[6.0, 6.0, 4.0, 3.0, 2.0, 2.0, 1.0],
+            Rect::new(0.0, 0.0, 6.0, 4.0),
+        );
         let rounded: Vec<[f64; 4]> = rects
             .iter()
             .map(|r| [r.x, r.y, r.w, r.h].map(|v| (v * 1e4).round() / 1e4))
@@ -387,7 +471,10 @@ mod tests {
     fn squarify_and_slice_dice_tile_the_parent_exactly() {
         for (seed, n) in [(1, 1), (2, 7), (3, 40), (4, 150)] {
             let weights: Vec<f64> = lcg_weights(seed, n).into_iter().map(|w| w as f64).collect();
-            for parent in [Rect::new(0.0, 0.0, 800.0, 300.0), Rect::new(10.0, 20.0, 90.0, 700.0)] {
+            for parent in [
+                Rect::new(0.0, 0.0, 800.0, 300.0),
+                Rect::new(10.0, 20.0, 90.0, 700.0),
+            ] {
                 assert_tiles(&squarify(&weights, parent), parent);
                 for axis in [Axis::X, Axis::Y] {
                     assert_tiles(&slice_dice(&weights, parent, axis), parent);
@@ -402,7 +489,10 @@ mod tests {
         let parent = Rect::new(0.0, 0.0, 800.0, 500.0);
         let squared = worst_ratio(&squarify(&weights, parent));
         let sliced = worst_ratio(&slice_dice(&weights, parent, Axis::X));
-        assert!(squared < 3.0 && squared * 10.0 < sliced, "squarify {squared}, slice-dice {sliced}");
+        assert!(
+            squared < 3.0 && squared * 10.0 < sliced,
+            "squarify {squared}, slice-dice {sliced}"
+        );
     }
 
     #[test]
@@ -410,7 +500,11 @@ mod tests {
         let rects = slice_dice(&[1.0, 1.0, 2.0], Rect::new(0.0, 0.0, 4.0, 1.0), Axis::X);
         assert_eq!(
             rects,
-            vec![Rect::new(0.0, 0.0, 1.0, 1.0), Rect::new(1.0, 0.0, 1.0, 1.0), Rect::new(2.0, 0.0, 2.0, 1.0)]
+            vec![
+                Rect::new(0.0, 0.0, 1.0, 1.0),
+                Rect::new(1.0, 0.0, 1.0, 1.0),
+                Rect::new(2.0, 0.0, 2.0, 1.0)
+            ]
         );
         let weights = vec![5.0; 9];
         let parent = Rect::new(0.0, 0.0, 90.0, 60.0);
@@ -432,27 +526,84 @@ mod tests {
     #[test]
     fn level_folds_small_cells_into_one_plus_n_cell() {
         let parent = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let all_small = layout_level(&[1; 1000], parent, &Options { min_area: 50.0, ..opts() }, Axis::X);
-        assert_eq!(all_small, vec![Placed { slot: Slot::More { count: 1000, weight: 1000 }, rect: parent }]);
-        let capped = layout_level(&[1; 50], parent, &Options { max_cells: 10, ..opts() }, Axis::X);
+        let all_small = layout_level(
+            &[1; 1000],
+            parent,
+            &Options {
+                min_area: 50.0,
+                ..opts()
+            },
+            Axis::X,
+        );
+        assert_eq!(
+            all_small,
+            vec![Placed {
+                slot: Slot::More {
+                    count: 1000,
+                    weight: 1000
+                },
+                rect: parent
+            }]
+        );
+        let capped = layout_level(
+            &[1; 50],
+            parent,
+            &Options {
+                max_cells: 10,
+                ..opts()
+            },
+            Axis::X,
+        );
         assert_eq!(capped.len(), 10);
-        assert_eq!(capped[9].slot, Slot::More { count: 41, weight: 41 });
+        assert_eq!(
+            capped[9].slot,
+            Slot::More {
+                count: 41,
+                weight: 41
+            }
+        );
         assert_tiles(&capped.iter().map(|p| p.rect).collect::<Vec<_>>(), parent);
     }
 
     #[test]
     fn level_keeps_the_big_items_in_input_order() {
         let parent = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let placed = layout_level(&[1, 90, 1, 8], parent, &Options { min_area: 500.0, ..opts() }, Axis::X);
+        let placed = layout_level(
+            &[1, 90, 1, 8],
+            parent,
+            &Options {
+                min_area: 500.0,
+                ..opts()
+            },
+            Axis::X,
+        );
         let slots: Vec<Slot> = placed.iter().map(|p| p.slot).collect();
-        assert_eq!(slots, vec![Slot::Item(1), Slot::Item(3), Slot::More { count: 2, weight: 2 }]);
+        assert_eq!(
+            slots,
+            vec![
+                Slot::Item(1),
+                Slot::Item(3),
+                Slot::More {
+                    count: 2,
+                    weight: 2
+                }
+            ]
+        );
     }
 
     #[test]
     fn dampening_pulls_areas_toward_the_mean() {
         let parent = Rect::new(0.0, 0.0, 100.0, 100.0);
         let plain = layout_level(&[90, 10], parent, &opts(), Axis::X);
-        let damp = layout_level(&[90, 10], parent, &Options { dampen: 0.5, ..opts() }, Axis::X);
+        let damp = layout_level(
+            &[90, 10],
+            parent,
+            &Options {
+                dampen: 0.5,
+                ..opts()
+            },
+            Axis::X,
+        );
         assert!((plain[0].rect.area() - 9000.0).abs() < EPS);
         assert!((damp[0].rect.area() - 7000.0).abs() < EPS);
     }
@@ -461,20 +612,45 @@ mod tests {
     fn nested_children_tile_the_inset_parent_and_depth_is_limited() {
         // key = (level, index); every non-leaf has 4 children of weight 1..=4.
         let mut kids = |k: &(u32, u32)| -> Vec<((u32, u32), u64)> {
-            if k.0 >= 3 { Vec::new() } else { (1..=4).map(|w| ((k.0 + 1, w), u64::from(w))).collect() }
+            if k.0 >= 3 {
+                Vec::new()
+            } else {
+                (1..=4).map(|w| ((k.0 + 1, w), u64::from(w))).collect()
+            }
         };
         let root = Rect::new(0.0, 0.0, 400.0, 300.0);
-        let o = Options { inset: 3.0, max_depth: 2, ..opts() };
+        let o = Options {
+            inset: 3.0,
+            max_depth: 2,
+            ..opts()
+        };
         let cells = layout_nested(root, (0, 0), &mut kids, &o);
         assert_eq!(cells.len(), 4 + 16);
         assert_eq!(cells.iter().filter(|c| c.opened).count(), 4);
-        let top: Vec<Rect> = cells.iter().filter(|c| c.depth == 1).map(|c| c.rect).collect();
+        let top: Vec<Rect> = cells
+            .iter()
+            .filter(|c| c.depth == 1)
+            .map(|c| c.rect)
+            .collect();
         assert_tiles(&top, root);
         for (i, c) in cells.iter().enumerate().filter(|(_, c)| c.depth == 1) {
-            let inner: Vec<Rect> = cells.iter().filter(|d| d.parent == Some(i)).map(|d| d.rect).collect();
+            let inner: Vec<Rect> = cells
+                .iter()
+                .filter(|d| d.parent == Some(i))
+                .map(|d| d.rect)
+                .collect();
             assert_tiles(&inner, c.rect.inset(3.0));
         }
-        let capped = layout_nested(root, (0, 0), &mut kids, &Options { max_cells: 6, max_depth: 3, ..o });
+        let capped = layout_nested(
+            root,
+            (0, 0),
+            &mut kids,
+            &Options {
+                max_cells: 6,
+                max_depth: 3,
+                ..o
+            },
+        );
         assert!(capped.len() <= 6 + 4, "{}", capped.len());
     }
 
@@ -483,10 +659,22 @@ mod tests {
         let weights = lcg_weights(9, 1_000_000);
         let parent = Rect::new(0.0, 0.0, 1600.0, 900.0);
         let start = std::time::Instant::now();
-        let placed = layout_level(&weights, parent, &Options { min_area: 16.0, max_cells: 500, ..opts() }, Axis::X);
+        let placed = layout_level(
+            &weights,
+            parent,
+            &Options {
+                min_area: 16.0,
+                max_cells: 500,
+                ..opts()
+            },
+            Axis::X,
+        );
         let took = start.elapsed();
         assert!(placed.len() <= 500, "{}", placed.len());
-        assert!(matches!(placed.last().map(|p| p.slot), Some(Slot::More { .. })));
+        assert!(matches!(
+            placed.last().map(|p| p.slot),
+            Some(Slot::More { .. })
+        ));
         assert_tiles(&placed.iter().map(|p| p.rect).collect::<Vec<_>>(), parent);
         assert!(took.as_secs() < 10, "{took:?}");
     }
