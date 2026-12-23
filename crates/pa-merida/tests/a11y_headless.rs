@@ -649,3 +649,10 @@ fn closing_the_menu_with_the_mouse_returns_typing_to_the_composer(cx: &mut TestA
     assert_eq!(*app.sent.borrow(), vec!["hi".to_owned()]);
 }
 
+/// gpui hides the mouse pointer on every typed key by default; the app keeps it.
+#[gpui::test]
+fn typing_does_not_hide_the_mouse_pointer(cx: &mut TestAppContext) {
+    let (_app, cx) = open(cx);
+    let mode = cx.update(|_, app| app.cursor_hide_mode());
+    assert_eq!(mode, gpui::CursorHideMode::Never);
+}

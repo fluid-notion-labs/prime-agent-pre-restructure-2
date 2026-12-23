@@ -159,6 +159,8 @@ impl MeridaApp {
         let view_picker = cx.new(|_| ViewPicker::new(state.clone()));
         let model_chooser = cx.new(|_| ModelChooserView::new(state.clone()));
         window.focus(&composer.focus_handle(cx), cx);
+        // gpui hides the mouse pointer on typing and does not always bring it back.
+        cx.set_cursor_hide_mode(gpui::CursorHideMode::Never);
         Self {
             state,
             devforge,
