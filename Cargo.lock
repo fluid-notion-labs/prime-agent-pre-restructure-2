@@ -5714,6 +5714,7 @@ dependencies = [
  "gpui-kit",
  "gpui-platform-gpui-unofficial",
  "gpui-unofficial",
+ "image",
  "pa-daemon",
  "pa-types",
  "run-report",
