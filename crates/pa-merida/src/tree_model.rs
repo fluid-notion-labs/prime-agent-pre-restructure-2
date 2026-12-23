@@ -16,11 +16,25 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId(pub u64);
 
+/// What sort of value a node holds, so renderers can style by type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeKind {
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    Null,
+    /// A string value that points at another node (`"#/a/b"`).
+    Link,
+}
+
 /// What a renderer needs to draw one node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeView {
     pub label: String,
     pub has_children: bool,
+    pub kind: NodeKind,
 }
 
 /// A non-tree edge, shown as text and jumpable.
@@ -77,6 +91,10 @@ pub struct Row {
     pub depth: usize,
     pub label: String,
     pub has_children: bool,
+    /// Value kind, for styling.
+    pub kind: NodeKind,
+    /// Number of children (0 for leaves).
+    pub count: usize,
     pub expanded: bool,
     pub id: NodeId,
     /// Child-index path from the root.
@@ -225,6 +243,8 @@ impl<P: DataProvider> TreeModel<P> {
             depth: path.len(),
             label: v.label,
             has_children: v.has_children,
+            kind: v.kind,
+            count: self.provider.child_count(id),
             expanded: open,
             id,
             index_path: path.to_vec(),
@@ -511,12 +531,22 @@ impl DataProvider for JsonProvider {
             _ => "$".to_string(),
         };
         let v = self.value(n);
+        // Containers show just their key (the view draws the child count);
+        // scalars keep "key: value".
         let label = match v {
-            Value::Object(m) => format!("{key}: {{{}}}", m.len()),
-            Value::Array(a) => format!("{key}: [{}]", a.len()),
+            Value::Object(_) | Value::Array(_) => key,
             s => format!("{key}: {}", scalar_text(s)),
         };
-        NodeView { label, has_children: self.child_count(n) > 0 }
+        let kind = match v {
+            Value::Object(_) => NodeKind::Object,
+            Value::Array(_) => NodeKind::Array,
+            Value::String(s) if s.starts_with("#/") => NodeKind::Link,
+            Value::String(_) => NodeKind::String,
+            Value::Number(_) => NodeKind::Number,
+            Value::Bool(_) => NodeKind::Boolean,
+            Value::Null => NodeKind::Null,
+        };
+        NodeView { label, has_children: self.child_count(n) > 0, kind }
     }
 
     fn links(&self, n: NodeId) -> Vec<Link> {
@@ -574,7 +604,7 @@ mod tests {
     #[test]
     fn flatten_exact_rows() {
         let mut m = small();
-        assert_eq!(shape(&m.flatten(0..99)), vec![row(0, "$: {2}", true, false, &[])]);
+        assert_eq!(shape(&m.flatten(0..99)), vec![row(0, "$", true, false, &[])]);
         m.expand(&[]);
         m.expand(&[0]);
         m.expand(&[0, 1]);
@@ -582,10 +612,10 @@ mod tests {
         assert_eq!(
             shape(&m.flatten(0..99)),
             vec![
-                row(0, "$: {2}", true, true, &[]),
-                row(1, "a: {2}", true, true, &[0]),
+                row(0, "$", true, true, &[]),
+                row(1, "a", true, true, &[0]),
                 row(2, "b: 1", false, false, &[0, 0]),
-                row(2, "c: [2]", true, true, &[0, 1]),
+                row(2, "c", true, true, &[0, 1]),
                 row(3, "0: 2", false, false, &[0, 1, 0]),
                 row(3, "1: 3", false, false, &[0, 1, 1]),
                 row(1, "d: \"x\"", false, false, &[1]),
@@ -612,7 +642,13 @@ mod tests {
             self.fetched.set(self.fetched.get() + r.len());
             r.map(|i| NodeId(i as u64 + 1)).collect()
         }
-        fn node(&self, n: NodeId) -> NodeView { NodeView { label: format!("n{}", n.0), has_children: n.0 == 0 } }
+        fn node(&self, n: NodeId) -> NodeView {
+            NodeView {
+                label: format!("n{}", n.0),
+                has_children: n.0 == 0,
+                kind: if n.0 == 0 { NodeKind::Object } else { NodeKind::Number },
+            }
+        }
         fn links(&self, _: NodeId) -> Vec<Link> { Vec::new() }
         fn locate(&self, n: NodeId) -> Option<Vec<usize>> { Some(if n.0 == 0 { vec![] } else { vec![n.0 as usize - 1] }) }
         fn path(&self, n: NodeId) -> String { format!("/{}", n.0) }

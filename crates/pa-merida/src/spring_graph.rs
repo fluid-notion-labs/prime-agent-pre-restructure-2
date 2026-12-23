@@ -113,7 +113,7 @@ mod tests {
         let provider = JsonProvider::new(json!({"a": {"b": 1}, "l": "#/a/b"}));
         let graph = Graph::from_provider(&provider, 300);
         let labels: Vec<&str> = graph.nodes.iter().map(|n| n.label.as_str()).collect();
-        assert_eq!(labels, ["$: {2}", "a: {1}", "l: \"#/a/b\"", "b: 1"]);
+        assert_eq!(labels, ["$", "a", "l: \"#/a/b\"", "b: 1"]);
         let edges: Vec<(usize, usize, EdgeKind)> = graph.edges.iter().map(|e| (e.from, e.to, e.kind)).collect();
         assert_eq!(
             edges,
