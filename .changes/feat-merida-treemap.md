@@ -1,0 +1,1 @@
+- Merida: a squarified/slice-dice treemap demo (2D > treemap) sized by file size, with the text tree as its keyboard and accessibility surface.
