@@ -512,6 +512,24 @@ mod tests {
     }
 
     #[test]
+    fn layouts_at_any_size_cover_exactly_that_rect_and_stay_inside() {
+        let weights = lcg_weights(5, 60);
+        for (w, h) in [
+            (500.0, 300.0),
+            (1000.0, 600.0),
+            (2000.0, 400.0),
+            (100.0, 100.0),
+            (41.0, 900.0),
+        ] {
+            let parent = Rect::new(0.0, 0.0, w, h);
+            for algo in [Algo::Squarify, Algo::SliceDice] {
+                let placed = layout_level(&weights, parent, &Options { algo, ..opts() }, Axis::X);
+                assert_tiles(&placed.iter().map(|p| p.rect).collect::<Vec<_>>(), parent);
+            }
+        }
+    }
+
+    #[test]
     fn zero_weights_get_no_area_and_all_zero_splits_equally() {
         let parent = Rect::new(0.0, 0.0, 100.0, 50.0);
         let mixed = squarify(&[3.0, 0.0, 1.0, 0.0], parent);
