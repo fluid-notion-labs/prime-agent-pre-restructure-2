@@ -26,6 +26,7 @@ pub mod task_item;
 pub mod tasks_panel;
 pub mod transcript;
 pub mod transcript_view;
+pub mod tree_model;
 pub mod view_picker;
 pub mod wiring;
 

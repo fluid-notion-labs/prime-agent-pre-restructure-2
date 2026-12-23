@@ -1,0 +1,1 @@
+- Added `pa-merida` `tree_model`: renderer-neutral `DataProvider`, `TreeModel` (expand/collapse, paged flatten, key navigation, link jump) and a JSON provider for the 2D data surface (S0, text only).
