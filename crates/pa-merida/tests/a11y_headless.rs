@@ -862,6 +862,38 @@ fn the_bar_shows_text_2d_and_a_named_3d_without_taking_focus_from_the_composer(c
     assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "typing still reaches the composer");
 }
 
+/// What is painted, not just in the a11y tree: three 24px button quads in the top row.
+fn painted_bar_buttons(cx: &mut VisualTestContext) -> usize {
+    cx.run_until_parked();
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        window
+            .painted_quads()
+            .iter()
+            .filter(|quad| quad.bounds.size.height.0 == 24.0 * scale && quad.bounds.origin.y.0 < 30.0 * scale)
+            .map(|quad| quad.bounds.origin.x.0 as i32)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    })
+}
+
+#[gpui::test]
+fn the_bar_is_painted_at_start_without_a_key_and_stays_with_a_demo_open_keeping_the_draft(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx);
+    connect(&app, cx);
+    assert_eq!(painted_bar_buttons(cx), 3, "Text, 2D, 3D painted at start");
+    type_draft(cx, "abc");
+    assert_eq!(painted_bar_buttons(cx), 3, "still painted after typing");
+    cx.simulate_keystrokes("ctrl-alt-d");
+    assert!(has(cx, "Group", "demo"));
+    cx.update(|window, _| for q in window.painted_quads().iter().filter(|q| q.bounds.size.width.0 > 1000.0) { eprintln!("QUAD {:?} {:?}", q.bounds, q.background); });
+    assert_eq!(painted_bar_buttons(cx), 3, "painted with a demo open");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(painted_bar_buttons(cx), 3, "painted after the demo closes");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(*app.sent.borrow(), vec!["abc".to_owned()], "draft survived");
+}
+
 #[gpui::test]
 fn clicking_text_opens_the_tree_demos_and_clicking_again_closes_keeping_the_draft(cx: &mut TestAppContext) {
     let (app, cx) = open(cx);
