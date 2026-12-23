@@ -202,6 +202,7 @@ impl Render for TreeView {
                         let row_id = row.id;
                         let path = row.index_path;
                         let links = row.links;
+                        let has_links = !links.is_empty();
                         // A link whose target is gone renders as a plain string.
                         let kind = match (row.kind, links.is_empty()) {
                             (NodeKind::Link, true) => NodeKind::String,
@@ -209,7 +210,7 @@ impl Render for TreeView {
                         };
                         let label = row.label;
                         let flat_id: String = path.iter().map(|i| format!("{i}.")).collect();
-                        let aria: SharedString = if links.is_empty() {
+                        let aria: SharedString = if !has_links {
                             label.clone().into()
                         } else {
                             let targets: Vec<&str> =
@@ -258,14 +259,14 @@ impl Render for TreeView {
                             .flex()
                             .items_center()
                             .justify_center();
-                        if let Some((text, color)) = kind_glyph(kind, !links.is_empty()) {
+                        if let Some((text, color)) = kind_glyph(kind, has_links) {
                             glyph = glyph
                                 .text_size(px(11.0))
                                 .text_color(rgb(color))
                                 .child(SharedString::from(text));
                         }
                         let mut chips = div().flex().items_center();
-                        if !links.is_empty() {
+                        if has_links {
                             chips = chips.ml(px(8.0));
                             for link in &links {
                                 let target = link.label.trim_start_matches("-> ");
@@ -328,7 +329,7 @@ impl Render for TreeView {
                                     .child(SharedString::from(count.to_string())),
                             );
                         }
-                        if !links.is_empty() {
+                        if has_links {
                             row_el = row_el.child(chips);
                         }
                         row_el
