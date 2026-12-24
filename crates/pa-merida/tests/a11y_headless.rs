@@ -784,7 +784,7 @@ fn clicking_a_link_row_follows_the_link(cx: &mut TestAppContext) {
     load_tree(&app, cx, serde_json::json!({"a": {"c": [2, 3]}, "l": "#/a/c"}));
     let row_l = nodes(cx)
         .into_iter()
-        .find(|n| n.role == "TreeItem" && n.label.contains('"#/a/c"'))
+        .find(|n| n.role == "TreeItem" && n.label.contains("(links: /a/c)"))
         .expect("link row");
     cx.update(|window, app| {
         window.dispatch_a11y_action(relay_action(&row_l, RelayActionKind::Click), app);
