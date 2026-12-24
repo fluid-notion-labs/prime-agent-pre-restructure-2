@@ -234,24 +234,24 @@ fn demo_screens_scenario() {
     };
 
     run.keys("ctrl-alt-d");
-    let opened = run.a11y_has("1 sample.json");
+    let opened = run.a11y_has("project");
     run.step("Open demo", "ctrl-alt-d", "demo screen with header and styled text tree", opened, "");
 
-    run.keys("home left right down right down down down down down right");
+    run.keys("home left right down down down down down right");
     let project = run.a11y_has("owner");
     run.step(
         "Expand project",
-        "home left right down right down x5 right",
+        "home left right down x5 right",
         "the project subtree is visible",
         project,
         "kind glyphs, guides and count badges on the rows",
     );
 
-    run.keys("home left right down right down down down down down down right down");
+    run.keys("home left right down down down down down down right down");
     let links = run.a11y_has("to_owner");
     run.step(
         "Link rows",
-        "home left right down right down x6 right down",
+        "home left right down x6 right down",
         "link rows with their chips are visible",
         links,
         "clicking such a row follows the link",
