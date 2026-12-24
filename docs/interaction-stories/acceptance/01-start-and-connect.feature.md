@@ -8,7 +8,7 @@
 | status | written (stub-runnable; sidebar-sessions scenario is needs-code) |
 | wire events | none (no session events needed). Uses the `list` and `attach` replies, then the `Tasks` and `Ready` UI updates |
 
-The user starts merida. The status bar goes from Connecting to Connected, the build name is visible, and the sidebar is shown. The status bar node reads `Status: <state>, build: <name>, socket: <path>` (`status_bar.rs:41`). Source builds show `build: dev`.
+The user starts merida. The status bar goes from Connecting to Connected, the build name is visible, and the sidebar is shown. The status bar node reads `Status: <state>, build: <name>` (the socket path is hidden from the bar per the S0 facets decision). Source builds show `build: dev`.
 
 ## Background
 
@@ -24,7 +24,7 @@ The user starts merida. The status bar goes from Connecting to Connected, the bu
 * And the status ~"Status: Connecting, build: dev" exists
 * And the label "Connected" exists within 5s
 * And the label "Connecting" disappears within 2s
-* And the status ~"Status: Connected, build: dev, socket:" exists
+* And the status ~"Status: Connected, build: dev" exists
 * And a tree snapshot is saved as "start-connected"
 
 ## Scenario: The build name is shown

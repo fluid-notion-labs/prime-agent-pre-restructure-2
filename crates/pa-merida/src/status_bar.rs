@@ -50,7 +50,6 @@ impl Render for StatusBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.read(cx);
         let status = state.status().clone();
-        let socket_path = state.socket_path().to_owned();
         let send_error = state.send_error().map(str::to_owned);
         let build_label = state.build().label();
         let busy = state.is_busy();
@@ -58,7 +57,9 @@ impl Render for StatusBar {
         let color = status_color(&status);
 
         let status_text = status_label(&status);
-        let bar_label = format!("Status: {status_text}, {build_label}, socket: {socket_path}");
+        // Socket path hidden from the bar (S0 facets decision): the a11y label
+        // keeps connection state + build only. Model is a separate label node.
+        let bar_label = format!("Status: {status_text}, {build_label}");
 
         // Build left side children
         let mut left_children: Vec<gpui::AnyElement> = vec![
@@ -117,7 +118,9 @@ impl Render for StatusBar {
 
         let left_side = div().flex().items_center().gap_2().children(left_children);
 
-        // Build right side
+        // Build right side: only the send-error alert. The socket path is no
+        // longer shown (facets S0 decision); it stays available via
+        // AppState::socket_path for details views later.
         let right_side = match send_error {
             Some(err) => div()
                 .id("send-error-alert")
@@ -143,11 +146,7 @@ impl Render for StatusBar {
                         .child("×"),
                 )
                 .into_any_element(),
-            None => div()
-                .id("socket-path")
-                .truncate()
-                .child(format!("socket: {socket_path}"))
-                .into_any_element(),
+            None => div().into_any_element(),
         };
 
         div()

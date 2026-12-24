@@ -8,7 +8,7 @@
 | status | written; needs-runner (only a wiring unit test covers it today: `wiring.rs` `run_reports_disconnected_when_every_connect_attempt_fails`) |
 | wire events | none |
 
-Merida tries to connect 3 times (1 s then 2 s apart, `wiring.rs:19-21`), then shows Disconnected. It does not retry again after that. The user sees the status text and the socket path, and there is no alert.
+Merida tries to connect 3 times (1 s then 2 s apart, `wiring.rs:19-21`), then shows Disconnected. It does not retry again after that. The user sees the status text (connection state); the socket path is hidden from the bar (S0 facets decision), and there is no alert.
 
 ## Scenario: No daemon is running
 
@@ -19,7 +19,7 @@ Merida tries to connect 3 times (1 s then 2 s apart, `wiring.rs:19-21`), then sh
 * Then the label "Connecting" exists within 2s
 * And the label "Disconnected" exists within 10s
 * And the status ~"Status: Disconnected" exists
-* And the status bar shows the socket path it tried
+* And the status bar shows the connection state
 * And no alert is visible
 
 ## Scenario: Typing while Disconnected does not crash

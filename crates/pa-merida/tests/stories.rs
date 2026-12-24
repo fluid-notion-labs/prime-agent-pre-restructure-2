@@ -263,12 +263,14 @@ fn parse_step(text: &str) -> Result<Step, String> {
     {
         return Ok(Step::TurnErrorSent(seconds(rest).ok_or_else(unsupported)?));
     }
-    if text == "the status bar shows the socket path it tried"
-        || text == "the status bar shows the socket path again"
+    // S0 facets decision: the socket path is hidden from the status bar.
+    // These steps now verify the connection state is shown instead.
+    if text == "the status bar shows the connection state"
+        || text == "the status bar shows the connection state again"
     {
         let target = Target {
             role: "Status".into(),
-            name: "socket: ".into(),
+            name: "Status:".into(),
             substring: true,
             parent: None,
         };
@@ -317,9 +319,9 @@ fn parse_step(text: &str) -> Result<Step, String> {
         ["the", "daemon", "receives", "a", "second", "prompt", "command", "within", n] => {
             Ok(Step::Prompts(2, seconds(n).ok_or_else(unsupported)?))
         }
-        ["the", "daemon", "receives", "a", "set_model", "command", "for", "Q", "within", n] => {
-            Ok(Step::SetModelSeen(quote(0)?, seconds(n).ok_or_else(unsupported)?))
-        }
+        ["the", "daemon", "receives", "a", "set_model", "command", "for", "Q", "within", n] => Ok(
+            Step::SetModelSeen(quote(0)?, seconds(n).ok_or_else(unsupported)?),
+        ),
         ["the", "turn", "above", "has", "finished"] => Ok(Step::TurnFinished),
         ["the", "turn", "finishes"] => Ok(Step::TurnEnds),
         ["exactly", count, "list_item", "with", "description", "Q", verb, "in", "list", "Q"]

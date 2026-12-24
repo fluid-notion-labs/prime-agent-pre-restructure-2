@@ -8,6 +8,8 @@
 use crate::build_info::BuildInfo;
 use crate::current_model::CurrentModel;
 use crate::model_chooser::{ChooserState, ModelEntry};
+use crate::session_tree::{flatten_sessions, FlatRow, DEFAULT_EXPANDED, MOCK_SESSIONS};
+use crate::synopsis_view::MOCK_TRANSCRIPT;
 use crate::task_item::TaskItem;
 use gpui::ScrollHandle;
 
@@ -46,6 +48,27 @@ pub enum AppMode {
     ViewPicker,
     /// Provider and model chooser overlay (alt-m).
     ModelChooser,
+    /// Full-screen session tree facet (ctrl-shift-S).
+    SessionTree,
+    /// Full-screen synopsis facet (ctrl-shift-Y).
+    Synopsis,
+}
+
+impl AppMode {
+    /// Whether this mode is a "facet" — one of the views the facet indicator
+    /// strip shows and ctrl-shift-left/right cycles between. Overlays
+    /// (tasklist, picker, chooser) are not facets.
+    #[must_use]
+    pub fn is_facet(self) -> bool {
+        matches!(
+            self,
+            AppMode::Chat | AppMode::SessionTree | AppMode::Synopsis
+        )
+    }
+
+    /// The facet order used by the indicator strip and facet cycling.
+    pub const FACETS: &'static [AppMode] =
+        &[AppMode::Chat, AppMode::SessionTree, AppMode::Synopsis];
 }
 
 /// One entry in the view-filter picker.
@@ -195,6 +218,8 @@ impl EarlyQueue {
             Some(AppMode::Tasklist) => Some("loading, tasklist queued"),
             Some(AppMode::ViewPicker) => Some("loading, view picker queued"),
             Some(AppMode::ModelChooser) => Some("loading, model chooser queued"),
+            Some(AppMode::SessionTree) => Some("loading, session tree queued"),
+            Some(AppMode::Synopsis) => Some("loading, synopsis queued"),
             Some(AppMode::Chat) | None => None,
         }
     }
@@ -247,6 +272,12 @@ pub struct AppState {
     busy: bool,
     /// Scroll position for the transcript — shared between [`TranscriptView`] and [`Composer`].
     transcript_scroll: ScrollHandle,
+    /// Session tree facet: index into the flattened visible rows.
+    session_tree_selected: usize,
+    /// Session tree facet: ids of expanded nodes.
+    session_tree_expanded: Vec<String>,
+    /// Synopsis facet: number of transcript rows scrolled past (from top).
+    synopsis_scroll: usize,
 }
 
 impl AppState {
@@ -270,6 +301,9 @@ impl AppState {
             send_error: None,
             busy: false,
             transcript_scroll: ScrollHandle::default(),
+            session_tree_selected: 0,
+            session_tree_expanded: DEFAULT_EXPANDED.iter().map(|s| (*s).to_string()).collect(),
+            synopsis_scroll: 0,
         }
     }
 
@@ -378,10 +412,73 @@ impl AppState {
         self.mode = match self.mode {
             AppMode::Chat => AppMode::Tasklist,
             AppMode::Tasklist => AppMode::Chat,
-            // Overlays are closed by their own toggles, not toggle_tasklist.
-            AppMode::ViewPicker => AppMode::ViewPicker,
-            AppMode::ModelChooser => AppMode::ModelChooser,
+            // Overlays and facet modes are closed by their own toggles,
+            // not toggle_tasklist.
+            AppMode::ViewPicker
+            | AppMode::ModelChooser
+            | AppMode::SessionTree
+            | AppMode::Synopsis => self.mode,
         };
+        true
+    }
+
+    /// Toggle the session tree facet (ctrl-shift-S). Opens from Chat or
+    /// Synopsis; closes (back to Chat) when already open. Does not interrupt
+    /// overlays or the tasklist. Before the UI is ready the press is queued.
+    /// Returns `true` when the key was handled.
+    pub fn toggle_session_tree(&mut self) -> bool {
+        if !self.ui_ready {
+            self.early_queue.enqueue(AppMode::SessionTree);
+            return false;
+        }
+        match self.mode {
+            AppMode::SessionTree => self.mode = AppMode::Chat,
+            AppMode::Chat | AppMode::Synopsis => self.mode = AppMode::SessionTree,
+            AppMode::Tasklist | AppMode::ViewPicker | AppMode::ModelChooser => {}
+        }
+        true
+    }
+
+    /// Toggle the synopsis facet (ctrl-shift-Y). Opens from Chat or
+    /// SessionTree; closes (back to Chat) when already open. Does not
+    /// interrupt overlays or the tasklist. Before the UI is ready the press
+    /// is queued. Returns `true` when the key was handled.
+    pub fn toggle_synopsis(&mut self) -> bool {
+        if !self.ui_ready {
+            self.early_queue.enqueue(AppMode::Synopsis);
+            return false;
+        }
+        match self.mode {
+            AppMode::Synopsis => self.mode = AppMode::Chat,
+            AppMode::Chat | AppMode::SessionTree => self.mode = AppMode::Synopsis,
+            AppMode::Tasklist | AppMode::ViewPicker | AppMode::ModelChooser => {}
+        }
+        true
+    }
+
+    /// Cycle between facets (ctrl-shift-left = prev, ctrl-shift-right =
+    /// next). Only cycles among facet modes (chat, session tree, synopsis);
+    /// from an overlay it does nothing. Before the UI is ready the target
+    /// facet is queued (the current facet is Chat by default then).
+    /// Returns `true` when the key was handled.
+    pub fn cycle_facet(&mut self, direction: i32) -> bool {
+        if !self.ui_ready {
+            let target = if direction > 0 {
+                AppMode::SessionTree
+            } else {
+                AppMode::Synopsis
+            };
+            self.early_queue.enqueue(target);
+            return false;
+        }
+        if !self.mode.is_facet() {
+            return false;
+        }
+        let facets = AppMode::FACETS;
+        let idx = facets.iter().position(|&f| f == self.mode).unwrap_or(0);
+        let len = facets.len() as i32;
+        let next = ((idx as i32 + direction).rem_euclid(len)) as usize;
+        self.mode = facets[next];
         true
     }
 
@@ -497,7 +594,10 @@ impl AppState {
                 self.mode = AppMode::ViewPicker;
                 true
             }
-            AppMode::Tasklist | AppMode::ModelChooser => false,
+            AppMode::Tasklist
+            | AppMode::ModelChooser
+            | AppMode::SessionTree
+            | AppMode::Synopsis => false,
         }
     }
 
@@ -519,7 +619,9 @@ impl AppState {
                 self.mode = AppMode::ModelChooser;
                 true
             }
-            AppMode::Tasklist | AppMode::ViewPicker => false,
+            AppMode::Tasklist | AppMode::ViewPicker | AppMode::SessionTree | AppMode::Synopsis => {
+                false
+            }
         }
     }
 
@@ -532,6 +634,87 @@ impl AppState {
     /// Mutable chooser state, for the composer's key routing.
     pub fn chooser_mut(&mut self) -> &mut ChooserState {
         &mut self.chooser
+    }
+
+    // ── session tree facet ────────────────────────────────────────────────
+
+    /// The flattened visible session-tree rows (mock data, S0).
+    #[must_use]
+    pub fn session_tree_rows(&self) -> Vec<FlatRow> {
+        flatten_sessions(MOCK_SESSIONS, &self.session_tree_expanded)
+    }
+
+    /// The currently selected session-tree row index.
+    #[must_use]
+    pub fn session_tree_selected(&self) -> usize {
+        self.session_tree_selected
+    }
+
+    /// The node id at the current selection, if any.
+    #[must_use]
+    pub fn session_tree_selected_id(&self) -> Option<&'static str> {
+        self.session_tree_rows()
+            .get(self.session_tree_selected)
+            .map(|row| row.node.id)
+    }
+
+    /// Move the session-tree selection down (clamped).
+    pub fn session_tree_move_down(&mut self) {
+        let len = self.session_tree_rows().len();
+        if len > 0 {
+            self.session_tree_selected = (self.session_tree_selected + 1).min(len - 1);
+        }
+    }
+
+    /// Move the session-tree selection up (clamped).
+    pub fn session_tree_move_up(&mut self) {
+        self.session_tree_selected = self.session_tree_selected.saturating_sub(1);
+    }
+
+    /// Expand the selected node if it has children and is collapsed.
+    pub fn session_tree_expand(&mut self) {
+        let Some(id) = self.session_tree_selected_id() else {
+            return;
+        };
+        let has_children = node_has_children(MOCK_SESSIONS, id);
+        if has_children && !self.session_tree_expanded.iter().any(|e| e == id) {
+            self.session_tree_expanded.push(id.to_string());
+        }
+    }
+
+    /// Collapse the selected node if it is expanded.
+    pub fn session_tree_collapse(&mut self) {
+        let Some(id) = self.session_tree_selected_id() else {
+            return;
+        };
+        if let Some(pos) = self.session_tree_expanded.iter().position(|e| e == id) {
+            self.session_tree_expanded.remove(pos);
+        }
+    }
+
+    // ── synopsis facet ────────────────────────────────────────────────────
+
+    /// The number of synopsis rows scrolled past (from the top).
+    #[must_use]
+    pub fn synopsis_scroll(&self) -> usize {
+        self.synopsis_scroll
+    }
+
+    /// The session label shown in the synopsis header (mock, S0).
+    #[must_use]
+    pub fn synopsis_session_label(&self) -> &'static str {
+        "main session"
+    }
+
+    /// Scroll the synopsis down by one row (clamped to the last page).
+    pub fn synopsis_move_down(&mut self) {
+        let max = MOCK_TRANSCRIPT.len().saturating_sub(1);
+        self.synopsis_scroll = (self.synopsis_scroll + 1).min(max);
+    }
+
+    /// Scroll the synopsis up by one row (clamped to the top).
+    pub fn synopsis_move_up(&mut self) {
+        self.synopsis_scroll = self.synopsis_scroll.saturating_sub(1);
     }
 
     // ── update dispatch ───────────────────────────────────────────────────
@@ -619,6 +802,19 @@ pub enum UiUpdate {
     Model(CurrentModel),
     /// The daemon's available models (`get_available_models`).
     Models(Vec<ModelEntry>),
+}
+
+/// Whether the node with `id` (searched depth-first in `nodes`) has children.
+fn node_has_children(nodes: &'static [crate::session_tree::SessionNode], id: &str) -> bool {
+    for node in nodes {
+        if node.id == id {
+            return !node.children.is_empty();
+        }
+        if node_has_children(node.children, id) {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]

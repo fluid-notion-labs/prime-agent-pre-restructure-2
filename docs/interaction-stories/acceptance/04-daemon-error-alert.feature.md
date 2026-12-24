@@ -33,7 +33,7 @@ When the model fails, the user sees an alert in the status bar and can dismiss i
 * Then the alert "Error" exists within 3s
 * When I click the button "Dismiss"
 * Then the alert "Error" disappears within 2s
-* And the status bar shows the socket path again
+* And the status bar shows the connection state again
 * And the textbox "Message" exists
 
 ## Scenario: The user can retry after an error

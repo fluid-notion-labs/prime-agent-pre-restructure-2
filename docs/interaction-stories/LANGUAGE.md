@@ -77,7 +77,7 @@ Rules:
 Taken from the AccessKit `Role` enum as used by gpui:
 `button`, `textbox`, `list`, `list_item`, `alert`, `label`, `status`, `tree`, `tree_item`, `group`, `window`, `menu`, `menu_item`, `check_box`, `radio_button`.
 
-Current stack: connection text, `Thinking`, and the build name are `label` nodes (not `static_text`). The status bar itself is `status "Status: <Connecting|Connected|Disconnected>, build: <name>, socket: <path>"`. The turn error is `alert "<message>"` with a child `button "Dismiss"`.
+Current stack: connection text, `Thinking`, and the build name are `label` nodes (not `static_text`). The status bar itself is `status "Status: <Connecting|Connected|Disconnected>, build: <name>"` (the socket path is hidden from the bar, S0 facets decision). The turn error is `alert "<message>"` with a child `button "Dismiss"`.
 
 ---
 

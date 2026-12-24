@@ -8,9 +8,7 @@ use gpui::{
     MouseButton, MouseDownEvent, Render, Role, StyledText, TextRun, Window,
 };
 
-use crate::app_state::{
-    AppMode, AppState, ConnectionStatus, MessageSink, TranscriptRow, UiUpdate,
-};
+use crate::app_state::{AppMode, AppState, ConnectionStatus, MessageSink, TranscriptRow, UiUpdate};
 use crate::editing::{line_spans, Draft, Span, SpanKind};
 use crate::keymap::{lookup, Action, KeyTier};
 use crate::model_chooser::ChooserCommit;
@@ -61,7 +59,10 @@ impl Composer {
         if text.is_empty() {
             return;
         }
-        if !matches!(self.state.read(cx).status(), ConnectionStatus::Connected { .. }) {
+        if !matches!(
+            self.state.read(cx).status(),
+            ConnectionStatus::Connected { .. }
+        ) {
             self.state.update(cx, |state, _| {
                 state.apply_update(
                     UiUpdate::Error("Not connected to a session yet; message not sent.".to_owned()),
@@ -108,11 +109,11 @@ impl Composer {
             // Inner-circle keys: live from first frame, always handled regardless of
             // other modifier combos.
             _ if {
-                let b = lookup(ctrl, alt, key);
+                let b = lookup(ctrl, alt, shift, key);
                 b.map(|b| b.tier == KeyTier::InnerCircle).unwrap_or(false)
             } =>
             {
-                if let Some(b) = lookup(ctrl, alt, key) {
+                if let Some(b) = lookup(ctrl, alt, shift, key) {
                     match b.action {
                         Action::ToggleTasklist => {
                             self.state.update(cx, |state, _| {
@@ -128,11 +129,36 @@ impl Composer {
                         }
                         Action::ToggleModelChooser => {
                             let opened = self.state.update(cx, |state, _| {
-                                state.toggle_model_chooser() && state.mode() == AppMode::ModelChooser
+                                state.toggle_model_chooser()
+                                    && state.mode() == AppMode::ModelChooser
                             });
                             if opened {
                                 self.sink.request_models();
                             }
+                            cx.notify();
+                        }
+                        Action::ToggleSessionTree => {
+                            self.state.update(cx, |state, _| {
+                                state.toggle_session_tree();
+                            });
+                            cx.notify();
+                        }
+                        Action::ToggleSynopsis => {
+                            self.state.update(cx, |state, _| {
+                                state.toggle_synopsis();
+                            });
+                            cx.notify();
+                        }
+                        Action::PrevFacet => {
+                            self.state.update(cx, |state, _| {
+                                state.cycle_facet(-1);
+                            });
+                            cx.notify();
+                        }
+                        Action::NextFacet => {
+                            self.state.update(cx, |state, _| {
+                                state.cycle_facet(1);
+                            });
                             cx.notify();
                         }
                         _ => {}
@@ -210,7 +236,8 @@ impl Composer {
                         }
                     }
                     "backspace" => {
-                        self.state.update(cx, |state, _| state.chooser_mut().backspace());
+                        self.state
+                            .update(cx, |state, _| state.chooser_mut().backspace());
                     }
                     "up" => {
                         self.state
@@ -229,6 +256,64 @@ impl Composer {
                 }
                 cx.notify();
             }
+            // ── session-tree key routing ─────────────────────────────────────────
+            // Up/down move, enter/right expand, left collapse, esc returns to chat.
+            _ if self.state.read(cx).mode() == AppMode::SessionTree => match key {
+                "escape" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.exit_mode();
+                    });
+                    cx.notify();
+                }
+                "up" | "k" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.session_tree_move_up();
+                    });
+                    cx.notify();
+                }
+                "down" | "j" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.session_tree_move_down();
+                    });
+                    cx.notify();
+                }
+                "enter" | "right" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.session_tree_expand();
+                    });
+                    cx.notify();
+                }
+                "left" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.session_tree_collapse();
+                    });
+                    cx.notify();
+                }
+                _ => {}
+            },
+            // ── synopsis key routing ─────────────────────────────────────────────
+            // Up/down scroll the transcript, esc returns to chat.
+            _ if self.state.read(cx).mode() == AppMode::Synopsis => match key {
+                "escape" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.exit_mode();
+                    });
+                    cx.notify();
+                }
+                "up" | "k" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.synopsis_move_up();
+                    });
+                    cx.notify();
+                }
+                "down" | "j" if !modifiers.modified() => {
+                    self.state.update(cx, |state, _| {
+                        state.synopsis_move_down();
+                    });
+                    cx.notify();
+                }
+                _ => {}
+            },
             // Tasklist keeps the composer focused but hidden: its draft must not
             // move or change. Esc (exit) and page scrolling stay live below.
             _ if self.state.read(cx).mode() == AppMode::Tasklist
@@ -526,11 +611,9 @@ impl Render for Composer {
                     )
                 })
                 .when(!empty, |field| {
-                    field.children(
-                        lines.iter().enumerate().map(|(index, line)| {
-                            self.line_element(index, offsets[index], line, &font, focused)
-                        }),
-                    )
+                    field.children(lines.iter().enumerate().map(|(index, line)| {
+                        self.line_element(index, offsets[index], line, &font, focused)
+                    }))
                 }),
         )
     }
