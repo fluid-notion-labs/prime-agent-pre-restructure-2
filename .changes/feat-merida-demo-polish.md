@@ -1,0 +1,1 @@
+- Merida: the demo tree is styled (guides, kind glyphs, hover, click to toggle/follow links) and the sample demo data now puts the document at the root so its links resolve and are clickable.

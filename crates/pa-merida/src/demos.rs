@@ -105,12 +105,15 @@ fn build_others(_file: &TreeFile, cx: &mut App) -> DemoView {
     DemoView::Tree(cx.new(|cx| TreeView::new("others", demo_others(), cx)))
 }
 
-/// Text and tree demos: one dataset per child.
+/// Text and tree demos: the sample document at the root, plus the big array as
+/// one more child. The sample's links are pointers from the sample's own root,
+/// so the sample must sit at the tree root for them to resolve.
 pub fn demo_2d() -> Value {
-    let mut root = serde_json::Map::new();
-    root.insert("1 sample.json".into(), demo_sample());
-    root.insert("2 big-array".into(), demo_big_array());
-    Value::Object(root)
+    let mut root = demo_sample();
+    if let Value::Object(m) = &mut root {
+        m.insert("big-array".into(), demo_big_array());
+    }
+    root
 }
 
 /// Others demo: further demos (git branches/worktrees, if in a repo).

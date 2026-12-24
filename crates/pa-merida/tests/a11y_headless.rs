@@ -721,7 +721,7 @@ fn ctrl_alt_d_opens_the_demo_and_escape_closes_it_keeping_the_draft(cx: &mut Tes
     cx.simulate_keystrokes("ctrl-alt-d");
     assert!(has(cx, "Group", "demo"), "tree: {:#?}", nodes(cx));
     assert!(find(&nodes(cx), "TextInput", "Message").is_none(), "composer not rendered in demo mode");
-    assert!(has(cx, "TreeItem", "1 sample.json"), "tree: {:#?}", nodes(cx));
+    assert!(has(cx, "TreeItem", "project"), "tree: {:#?}", nodes(cx));
     cx.simulate_keystrokes("escape");
     assert!(!has(cx, "Group", "demo"));
     cx.simulate_keystrokes("enter");
@@ -934,7 +934,7 @@ fn clicking_text_closes_the_open_demo_and_hides_the_bar_keeping_the_draft(cx: &m
     type_draft(cx, "abc");
     cx.simulate_keystrokes("ctrl-alt-d");
     assert_eq!(open_demo(&app, cx), Some(DemoId::Text));
-    assert!(nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label.starts_with("1 sample.json")));
+    assert!(nodes(cx).iter().any(|n| n.role == "TreeItem" && n.label == "project"));
     click(cx, "Button", "Text");
     assert!(!has(cx, "Group", "demo") && !has(cx, "Button", "Text"));
     cx.simulate_keystrokes("enter");
