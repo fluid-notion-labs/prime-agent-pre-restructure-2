@@ -15,6 +15,7 @@ import difflib
 import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -68,7 +69,7 @@ def is_ts_drop(name: str) -> bool:
 
 
 def load_drops(rdir: Path, include_old: bool = False) -> list:
-    """Return list of drop dicts, newest built_at first, timestamps last."""
+    """Return list of drop dicts, newest built_at first, undated last."""
     if not rdir.exists():
         return []
 
@@ -84,8 +85,7 @@ def load_drops(rdir: Path, include_old: bool = False) -> list:
             except OSError:
                 pass
 
-    word_drops = []
-    ts_drops   = []
+    drops = []
 
     for entry in rdir.iterdir():
         name = entry.name
@@ -97,6 +97,9 @@ def load_drops(rdir: Path, include_old: bool = False) -> list:
             continue
 
         meta = parse_build_txt(entry / "BUILD.txt")
+        if not meta.get("built_at"):
+            mtime = datetime.fromtimestamp(entry.stat().st_mtime, tz=timezone.utc)
+            meta["built_at"] = mtime.strftime("%Y-%m-%dT%H:%M:%SZ")
         drop = {
             "name":     name,
             "path":     entry,
@@ -108,14 +111,10 @@ def load_drops(rdir: Path, include_old: bool = False) -> list:
             "tags":     channels.get(name, ""),
             "meta_raw": meta,
         }
-        if is_word_drop(name):
-            word_drops.append(drop)
-        else:
-            ts_drops.append(drop)
+        drops.append(drop)
 
-    word_drops.sort(key=lambda d: d["built_at"], reverse=True)
-    ts_drops.sort(key=lambda d: d["built_at"], reverse=True)
-    return word_drops + ts_drops
+    drops.sort(key=lambda d: built_at_sort_key(d["built_at"]), reverse=True)
+    return drops
 
 
 # ---------------------------------------------------------------------------
@@ -126,8 +125,19 @@ def short_commit(c: str) -> str:
     return c[:12] if c else ""
 
 
+_BUILT_AT_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}:\d{2}))?")
+
+
+def built_at_sort_key(s: str) -> str:
+    m = _BUILT_AT_RE.match(s)
+    if not m:
+        return ""
+    return f"{m.group(1)}T{m.group(2) or '00:00:00'}"
+
+
 def fmt_built_at(s: str) -> str:
-    return s.replace("T", " ").rstrip("Z")[:16] if s else ""
+    m = _BUILT_AT_RE.match(s)
+    return m.group(1) if m else "-"
 
 
 def table_rows(drops: list) -> list:
@@ -371,6 +381,23 @@ def run_selftest():
         assert names[0] == "bob-builder",  f"order wrong: {names}"
         assert names[1] == "alice-wonder", f"order wrong: {names}"
         print("  PASS: --list order (bob newer first)")
+
+        # 1b. date order across word and timestamp drops, free text, missing BUILD.txt
+        with tempfile.TemporaryDirectory() as tmp2:
+            r2 = Path(tmp2)
+            for dname, built in [
+                ("old-word", "2026-12-18T10:00:00Z"),
+                ("20261219-060000", "2026-12-19T06:00:00Z"),
+                ("free-text", "2026-12-20 (mbpro.local, cargo build)"),
+            ]:
+                (r2 / dname).mkdir()
+                (r2 / dname / "BUILD.txt").write_text(f"# built_at: {built}\n")
+            (r2 / "no-build").mkdir()
+            drops = load_drops(r2)
+            assert [d["name"] for d in drops] == ["no-build", "free-text", "20261219-060000", "old-word"], drops
+            assert fmt_built_at("2026-12-20 (mbpro.local, cargo build)") == "2026-12-20"
+            assert fmt_built_at("") == "-"
+            print("  PASS: date order across drop kinds, free text, no BUILD.txt")
 
         # 2. --info exact
         r = run("--info", "bob-builder")
