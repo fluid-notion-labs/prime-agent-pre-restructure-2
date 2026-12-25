@@ -18,11 +18,12 @@ use pa_merida::demos::DemoId;
 use pa_merida::dev_relay::{
     dispatch_actions, relay_action_to_request, KeyAction, RelayAction, RelayActionKind,
 };
-use pa_merida::devforge::dead_seam;
+use pa_merida::devforge::{dead_seam, DevforgeCmd, DevforgeEvent, ScenarioStatus};
 use pa_merida::devforge_panel::DevforgePanel;
 use pa_merida::merida_app::MeridaApp;
 use pa_merida::sidebar::SidebarView;
-use serde_json::Value;
+use serde_json::{json, Value};
+use tokio::sync::mpsc::UnboundedReceiver;
 
 #[derive(Clone, Default)]
 struct RecordingSink(Rc<RefCell<Vec<String>>>);
@@ -57,6 +58,7 @@ struct Node {
     id: u64,
     role: String,
     label: String,
+    description: String,
 }
 
 struct App {
@@ -127,6 +129,10 @@ fn nodes(cx: &mut VisualTestContext) -> Vec<Node> {
                 .unwrap_or_default(),
             role: node["aria"]["role"].as_str().unwrap_or_default().to_owned(),
             label: node["aria"]["label"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            description: node["aria"]["description"]
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
@@ -1401,4 +1407,188 @@ fn facet_keys_are_queued_during_loading(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(state.read_with(cx, |s, _| s.mode()), AppMode::SessionTree);
+}
+
+// ---- devforge panel lifecycle (stories: docs/interaction-stories/stories/devforge_lifecycle.feature.md)
+
+/// The app with a devforge panel the test can feed events and a view of the
+/// commands the panel's buttons queue.
+struct Forge {
+    panel: Entity<DevforgePanel>,
+    commands: UnboundedReceiver<DevforgeCmd>,
+}
+
+fn open_forge(cx: &mut TestAppContext) -> (Forge, &mut VisualTestContext) {
+    let (seam, _notices, commands) = dead_seam();
+    cx.update(|app| {
+        gpui_kit::init(app);
+        gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, None, app);
+    });
+    let state = cx.new(|_| AppState::new("/test/daemon.sock"));
+    state.update(cx, |state, _| {
+        state.apply_update(UiUpdate::Ready, &mut || {});
+    });
+    let panel = cx.new(|_| DevforgePanel::new(seam.handle.clone()));
+    let window = cx.add_window({
+        let panel = panel.clone();
+        move |window, cx| {
+            let sidebar = cx.new(|cx| SidebarView::from_forest(&[], cx));
+            MeridaApp::new(
+                state,
+                panel,
+                sidebar,
+                Box::new(RecordingSink::default()),
+                window,
+                cx,
+            )
+        }
+    });
+    let cx = VisualTestContext::from_window(*window, cx).into_mut();
+    cx.run_until_parked();
+    (Forge { panel, commands }, cx)
+}
+
+/// A status snapshot as the daemon sends it: profile "run", job "build", services build and api.
+fn snapshot(build_state: &str) -> ScenarioStatus {
+    serde_json::from_value(json!({
+        "name": "demo",
+        "profile": null,
+        "profiles": ["run"],
+        "jobs": [{ "name": "build" }],
+        "services": [
+            { "name": "build", "state": build_state },
+            { "name": "api", "state": "idle" }
+        ]
+    }))
+    .expect("status fixture")
+}
+
+fn feed(forge: &Forge, cx: &mut VisualTestContext, event: DevforgeEvent) {
+    forge.panel.update(cx, |panel, _| panel.apply(event));
+    cx.run_until_parked();
+}
+
+fn click_node(cx: &mut VisualTestContext, role: &str, label: &str) {
+    let node = find(&nodes(cx), role, label).unwrap_or_else(|| panic!("no {role} {label:?}"));
+    cx.update(|window, app| {
+        window.dispatch_a11y_action(relay_action(&node, RelayActionKind::Click), app);
+    });
+    cx.run_until_parked();
+}
+
+/// Role and label of the nodes a devforge panel can produce.
+fn panel_nodes(cx: &mut VisualTestContext) -> Vec<(String, String)> {
+    let panel_labels = [
+        "run",
+        "stop",
+        "reload",
+        "build",
+        "service build",
+        "service api",
+    ];
+    nodes(cx)
+        .into_iter()
+        .filter(|node| {
+            panel_labels.contains(&node.label.as_str()) || node.label == "daemon stream closed"
+        })
+        .map(|node| (node.role, node.label))
+        .collect()
+}
+
+fn pair(role: &str, label: &str) -> (String, String) {
+    (role.to_owned(), label.to_owned())
+}
+
+/// Every devforge control a connected `snapshot` produces, in tree order.
+fn connected_controls() -> Vec<(String, String)> {
+    vec![
+        pair("Button", "run"),
+        pair("Button", "stop"),
+        pair("Button", "reload"),
+        pair("Button", "build"),
+        pair("Group", "service build"),
+        pair("Group", "service api"),
+    ]
+}
+
+// DF-03 and DF-12: a connected snapshot shows named buttons and service cards.
+#[gpui::test]
+fn devforge_connected_snapshot_names_its_buttons_and_cards(cx: &mut TestAppContext) {
+    let (forge, cx) = open_forge(cx);
+    feed(&forge, cx, DevforgeEvent::Connected(snapshot("idle")));
+    let mut shown = panel_nodes(cx);
+    shown.sort();
+    let mut expected = connected_controls();
+    expected.sort();
+    assert_eq!(shown, expected);
+}
+
+// DF-06: a stream transition updates the card's state.
+#[gpui::test]
+fn devforge_transition_updates_the_card_state(cx: &mut TestAppContext) {
+    let (forge, cx) = open_forge(cx);
+    feed(&forge, cx, DevforgeEvent::Connected(snapshot("idle")));
+    let transition = serde_json::from_value(json!({
+        "kind": "transition",
+        "data": {
+            "service": "build",
+            "from": "idle",
+            "to": "compiling",
+            "cause": "user_request",
+            "at_unix_ms": 1
+        }
+    }))
+    .expect("transition fixture");
+    feed(&forge, cx, DevforgeEvent::Stream(transition));
+    let card = find(&nodes(cx), "Group", "service build").expect("card node");
+    assert_eq!(card.description, "compiling");
+}
+
+// DF-07: after Gone the panel keeps stale cards and live-looking buttons.
+#[gpui::test]
+#[ignore = "known bug B5/B7: Gone leaves stale service cards and job/profile buttons in the panel"]
+fn devforge_gone_clears_cards_and_job_and_profile_buttons(cx: &mut TestAppContext) {
+    let (forge, cx) = open_forge(cx);
+    feed(&forge, cx, DevforgeEvent::Connected(snapshot("idle")));
+    feed(
+        &forge,
+        cx,
+        DevforgeEvent::Gone("daemon stream closed".to_owned()),
+    );
+    assert_eq!(
+        panel_nodes(cx),
+        vec![pair("Status", "daemon stream closed")]
+    );
+}
+
+// DF-08: a click after Gone queues a command into a dead loop and says nothing.
+#[gpui::test]
+#[ignore = "known bug B8: a click after Gone queues a command nobody reads and shows no not-connected notice"]
+fn devforge_click_after_gone_sends_nothing_and_says_not_connected(cx: &mut TestAppContext) {
+    let (mut forge, cx) = open_forge(cx);
+    feed(&forge, cx, DevforgeEvent::Connected(snapshot("idle")));
+    feed(
+        &forge,
+        cx,
+        DevforgeEvent::Gone("daemon stream closed".to_owned()),
+    );
+    click_node(cx, "Button", "build");
+    let mut queued = Vec::new();
+    while let Ok(cmd) = forge.commands.try_recv() {
+        queued.push(cmd);
+    }
+    let notice = find(&nodes(cx), "Status", "not connected");
+    assert_eq!((queued, notice.is_some()), (Vec::new(), true));
+}
+
+// DF-10: stop queues StopAll; a new Connected snapshot replaces the old states.
+#[gpui::test]
+fn devforge_stop_queues_stop_all_and_a_new_snapshot_replaces_states(cx: &mut TestAppContext) {
+    let (mut forge, cx) = open_forge(cx);
+    feed(&forge, cx, DevforgeEvent::Connected(snapshot("up")));
+    click_node(cx, "Button", "stop");
+    assert_eq!(forge.commands.try_recv().ok(), Some(DevforgeCmd::StopAll));
+    feed(&forge, cx, DevforgeEvent::Connected(snapshot("idle")));
+    let card = find(&nodes(cx), "Group", "service build").expect("card node");
+    assert_eq!(card.description, "idle");
 }
