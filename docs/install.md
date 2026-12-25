@@ -3,7 +3,7 @@
 ## Quick Install
 
 ```bash
-./scripts/install-dev.sh
+./scripts/merida/install-dev.sh
 ```
 
 Installs from `target/release` to `~/.local/bin`.
@@ -35,14 +35,14 @@ Installs from `target/release` to `~/.local/bin`.
 Install from a pre-built channel:
 
 ```bash
-./scripts/install-dev.sh --channel next-release --force
-./scripts/install-dev.sh --channel release --force
+./scripts/merida/install-dev.sh --channel next-release --force
+./scripts/merida/install-dev.sh --channel release --force
 ```
 
 Promote a dated build to `release`:
 
 ```bash
-./scripts/install-dev.sh --promote 20261214-033534
+./scripts/merida/install-dev.sh --promote 20261214-033534
 ```
 
 ## Prerequisites

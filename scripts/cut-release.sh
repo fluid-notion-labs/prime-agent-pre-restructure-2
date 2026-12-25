@@ -34,7 +34,7 @@ usage() {
   exit 1
 }
 
-# Releases dir resolution (same logic as install-dev.sh)
+# Releases dir resolution (same logic as merida/install-dev.sh)
 if [ -z "${PA_RELEASES_DIR:-}" ]; then
   _cfg="${XDG_CONFIG_HOME:-$HOME/.config}/prime-agent/releases-dir"
   [ -f "$_cfg" ] && PA_RELEASES_DIR="$(head -n 1 "$_cfg")"

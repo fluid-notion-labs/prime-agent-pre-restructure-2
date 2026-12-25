@@ -3,7 +3,7 @@
 ## Quick Install
 
 ```bash
-./install-dev.sh
+./scripts/merida/install-dev.sh
 ```
 
 Installs pre-built prime-agent binaries to `~/.local/bin` from `target/release`.
@@ -40,14 +40,14 @@ Channels are symlinks under `$PA_RELEASES_DIR`:
 Install from a channel (verifies sha256, no re-archive):
 
 ```bash
-./install-dev.sh --channel next-release --force
+./scripts/merida/install-dev.sh --channel next-release --force
 ```
 
 Promote a dated build to `release`:
 
 ```bash
-./install-dev.sh --promote 20261214-033534
-./install-dev.sh --promote 20261214-033534 --dry-run
+./scripts/merida/install-dev.sh --promote 20261214-033534
+./scripts/merida/install-dev.sh --promote 20261214-033534 --dry-run
 ```
 
 ## Prerequisites

@@ -19,7 +19,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/target}"
 RELEASE_DIR="$TARGET_DIR/release"

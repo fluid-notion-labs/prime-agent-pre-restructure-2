@@ -4,30 +4,30 @@ This directory contains installation scripts for prime-agent.
 
 ## Files
 
-- `install-dev.sh` — Install (and optionally build) to `~/.local/bin`
-- `INSTALL.md` — Full installation documentation
+- `merida/install-dev.sh` — Install (and optionally build) to `~/.local/bin`
+- `merida/INSTALL.md` — Full installation documentation
 - `README.md` — This file
 
 ## Usage
 
 ```bash
 # Install from pre-built target/release:
-./install-dev.sh
+./merida/install-dev.sh
 
 # Build first, then install:
-./install-dev.sh --build
+./merida/install-dev.sh --build
 
 # Install from a release channel (verifies sha256):
-./install-dev.sh --channel next-release --force
+./merida/install-dev.sh --channel next-release --force
 
 # Promote a dated build to the release channel:
-./install-dev.sh --promote 20261214-033534
+./merida/install-dev.sh --promote 20261214-033534
 
 # Preview without changing anything:
-./install-dev.sh --dry-run
+./merida/install-dev.sh --dry-run
 
 # Override install dir and backup root:
-BIN_DIR=/tmp/test PA_RELEASES_DIR=/tmp/releases ./install-dev.sh --dry-run --force
+BIN_DIR=/tmp/test PA_RELEASES_DIR=/tmp/releases ./merida/install-dev.sh --dry-run --force
 ```
 
 ## Installed Binaries
