@@ -3,6 +3,7 @@
 //! Pure view over [`crate::devforge::DevforgeEvent`]s — all state comes
 //! from the daemon snapshot; clicks go back as [`DevforgeCmd`]s.
 
+use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Render, SharedString, Styled, Window};
 
@@ -117,6 +118,8 @@ impl DevforgePanel {
         let label = label.into();
         div()
             .id(id.into())
+            .role(Role::Button)
+            .aria_label(label.clone())
             .px_2()
             .py_1()
             .rounded_sm()
@@ -218,6 +221,9 @@ impl Render for DevforgePanel {
                 let meta = if row.lazy { " lazy" } else { "" };
                 div()
                     .id(SharedString::from(format!("service-{}", row.name)))
+                    .role(Role::Group)
+                    .aria_label(format!("service {}", row.name))
+                    .aria_description(row.state.clone())
                     .flex()
                     .flex_col()
                     .gap(px(2.0))
@@ -250,7 +256,15 @@ impl Render for DevforgePanel {
             }))
             // connection / error line
             .when_some(self.message.clone(), |col, msg| {
-                col.child(div().text_xs().text_color(rgb(TEXT_DIM)).child(msg))
+                col.child(
+                    div()
+                        .id("devforge-message")
+                        .role(Role::Status)
+                        .aria_label(msg.clone())
+                        .text_xs()
+                        .text_color(rgb(TEXT_DIM))
+                        .child(msg),
+                )
             })
             .text_color(rgb(TEXT))
             .text_size(px(12.0))
